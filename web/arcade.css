@@ -543,19 +543,41 @@ button[hidden] { display: none !important; }
 
 .secret-row { margin: 0 0 12px; }
 .secret-row .lead { margin: 0 0 8px; }
-.mark-edit { display: flex; gap: 10px; justify-content: center; }
-.mark-edit button.mark-peg {
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  flex: 0 0 44px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-  background: var(--line);
-  padding: 0;
+#mark-box:not(.hidden) {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
 }
-.mark-peg.is-placed { background: #c44536; border-color: #c44536; }
-.mark-peg.is-present { background: #f7f4ee; border-color: #6f6256; }
+.mark-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(148px, auto);
+  align-items: center;
+  gap: 10px;
+}
+.mark-line > span { font-weight: 700; }
+@media (max-width: 420px) {
+  .mark-line {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .mark-line .stepper {
+    grid-column: 1 / -1;
+  }
+}
+#mark-preview {
+  display: flex;
+  justify-content: center;
+  margin: 4px auto 0;
+}
+#mark-preview .marks {
+  grid-template-columns: repeat(4, 18px);
+  gap: 8px;
+}
+#mark-preview .mark {
+  width: 18px;
+  height: 18px;
+}
 .mark {
   width: 14px;
   height: 14px;

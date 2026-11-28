@@ -55,7 +55,8 @@ let net = null;
 let draft = [];
 let picking = 0;
 let tries = 8;
-let markPegs = ["", "", "", ""];
+let markBlack = 0;
+let markWhite = 0;
 let markKey = "";
 
 function mastermindSettings() {
@@ -65,7 +66,7 @@ function mastermindSettings() {
     : (online ? "En ligne" : (match.rival === "two" ? "À deux" : "Contre l'ordinateur"));
   const limit = local ? local.tries : (online && remote.config ? remote.config.tries : tries);
   return [
-    ["Partie", mode, "À deux, un joueur compose le code et place les indices. L'autre devine. Contre l'ordinateur, les indices sont posés tout seuls."],
+    ["Partie", mode, "À deux, un joueur compose le code et pose les indices (rouge / blanc). L'autre devine. Contre l'ordinateur, les indices sont posés tout seuls."],
     ["Essais", String(limit || tries), "Entre 4 et 12 propositions. Huit par défaut."],
     ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone : sans connexion. En ligne : les autres rejoignent avec le code."]
   ];
@@ -86,7 +87,7 @@ const match = Arcade.mountMatch({
   rules() {
     return [
       ["Code", "Quatre couleurs à deviner, dans le nombre d'essais choisi."],
-      ["Indices", "Un pion rouge : bonne couleur, bien placée. Un pion blanc : bonne couleur, mal placée. À deux, celui qui a posé le code place ces pions."],
+      ["Indices", "Un pion rouge : bonne couleur, bien placée. Un pion blanc : bonne couleur, mal placée. À deux, celui qui a posé le code indique combien de rouges et de blancs, avec plus et moins."],
       ["Manche", "À la fin, Nouvelle manche relance avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
     ];
   },
@@ -202,28 +203,42 @@ function paintSecret(code) {
 }
 
 function paintMarkPegs() {
-  const labels = { "": "Indice vide", placed: "Bien placée", present: "Bonne couleur" };
-  document.getElementById("mark-pegs").innerHTML = markPegs.map((peg, index) => {
-    const kind = peg === "placed" ? " is-placed" : peg === "present" ? " is-present" : "";
-    return `<button type="button" class="mark-peg${kind}" data-mark="${index}" aria-label="${labels[peg] || "Indice vide"}"></button>`;
-  }).join("");
+  document.getElementById("mark-black-value").textContent = String(markBlack);
+  document.getElementById("mark-white-value").textContent = String(markWhite);
+  document.getElementById("mark-preview").innerHTML = marks({ black: markBlack, white: markWhite });
+  document.getElementById("mark-black-less").disabled = markBlack <= 0;
+  document.getElementById("mark-white-less").disabled = markWhite <= 0;
+  document.getElementById("mark-black-more").disabled = markBlack >= 4;
+  document.getElementById("mark-white-more").disabled = markWhite >= 4;
+}
+
+function shiftMark(kind, delta) {
+  let black = markBlack;
+  let white = markWhite;
+  if (kind === "black") black = Math.max(0, Math.min(4, black + delta));
+  else white = Math.max(0, Math.min(4, white + delta));
+  if (black + white > 4) {
+    if (kind === "black") white = 4 - black;
+    else black = 4 - white;
+  }
+  markBlack = black;
+  markWhite = white;
+  paintMarkPegs();
 }
 
 function syncMark(code, active) {
   const key = active && code ? code.join("-") : "";
   if (key !== markKey) {
     markKey = key;
-    markPegs = ["", "", "", ""];
+    markBlack = 0;
+    markWhite = 0;
   }
   document.getElementById("mark-box").classList.toggle("hidden", !active);
   if (active) paintMarkPegs();
 }
 
 function markCounts() {
-  return {
-    black: markPegs.filter((peg) => peg === "placed").length,
-    white: markPegs.filter((peg) => peg === "present").length
-  };
+  return { black: markBlack, white: markWhite };
 }
 
 function paintReveal(code) {
@@ -291,7 +306,8 @@ function startLocal() {
   remote = null;
   shell.setOnline(false);
   resetDraft();
-  markPegs = ["", "", "", ""];
+  markBlack = 0;
+  markWhite = 0;
   markKey = "";
   const two = match.rival === "two";
   const first = Arcade.playerName();
@@ -354,7 +370,8 @@ function submitMarks() {
     }
     local.guesses.push({ code: local.pending, black: given.black, white: given.white });
     local.pending = null;
-    markPegs = ["", "", "", ""];
+    markBlack = 0;
+    markWhite = 0;
     markKey = "";
     if (given.black === 4 || local.guesses.length >= local.tries) {
       local.phase = "done";
@@ -390,10 +407,10 @@ function mastermindSteps() {
       page: "play",
       title: "Les indices",
       render: Arcade.pictured(
-        "Le rouge : bien placée. Le blanc : bonne couleur. À deux, c'est celui qui a posé le code qui les place.",
+        "Le rouge : bien placée. Le blanc : bonne couleur. À deux, plus et moins règlent le nombre de pions.",
         `<div class="coach-pair"><div class="sample"><span class="coach-dot is-placed"></span><span>Bien placée</span></div><div class="sample"><span class="coach-dot is-present"></span><span>Bonne couleur</span></div></div>`
       ),
-      target: () => document.getElementById("hint-help")
+      target: () => document.getElementById("mark-box") || document.getElementById("hint-help")
     },
     Arcade.lobbyStep()
   ];
@@ -512,15 +529,10 @@ document.getElementById("hint-help").onclick = () => {
   legend.hidden = !legend.hidden;
   document.getElementById("hint-help").setAttribute("aria-expanded", legend.hidden ? "false" : "true");
 };
-document.getElementById("mark-pegs").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-mark]");
-  if (!button) return;
-  const index = Number(button.dataset.mark);
-  const order = ["", "placed", "present"];
-  const at = Math.max(0, order.indexOf(markPegs[index]));
-  markPegs[index] = order[(at + 1) % order.length];
-  paintMarkPegs();
-});
+document.getElementById("mark-black-less").onclick = () => shiftMark("black", -1);
+document.getElementById("mark-black-more").onclick = () => shiftMark("black", 1);
+document.getElementById("mark-white-less").onclick = () => shiftMark("white", -1);
+document.getElementById("mark-white-more").onclick = () => shiftMark("white", 1);
 document.getElementById("mark-send").onclick = submitMarks;
 document.getElementById("again").onclick = () => {
   if (remote) net.act("again", {}).catch((error) => { status.textContent = error.message; });
