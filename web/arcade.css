@@ -918,21 +918,39 @@ button[hidden] { display: none !important; }
 }
 
 .bac-cat-add {
-  display: grid;
-  grid-template-columns: 1fr auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 8px;
   margin-bottom: 8px;
+  min-width: 0;
 }
 
 .bac-cat-add input {
-  height: 44px;
+  flex: 1 1 10rem;
+  min-width: 0;
+  width: auto;
+  height: 48px;
   margin: 0;
   padding: 0 12px;
   border-radius: 12px;
   border: 1px solid var(--line);
   background: var(--card);
+  color: var(--ink);
   text-align: left;
   font-size: 16px;
+}
+
+.bac-cat-add button {
+  flex: 1 1 auto;
+  min-width: min(100%, 7.5rem);
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .bac-letter {
