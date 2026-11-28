@@ -19,6 +19,8 @@ const Bac = (function () {
     { id: "vetement", label: "Vêtement", detail: "", pick: false }
   ];
   const LETTERS = "ABCDEFGHIJLMNOPQRSTUVZ";
+  const LETTER_MEMORY = 10;
+  const LETTER_KEY = "arcade-bac-letters";
   const STOP_MS = 60000;
   const MIN_CATS = 3;
   const MAX_CATS = 12;
@@ -115,14 +117,45 @@ const Bac = (function () {
     return readRow(row, count).every((word) => word !== "" && startsWithLetter(word, letter));
   }
 
-  function letterPool(used) {
-    const seen = Array.isArray(used) ? used : [];
-    const pool = LETTERS.split("").filter((letter) => seen.indexOf(letter) < 0);
-    return pool.length ? pool : LETTERS.split("");
+  function cleanLetters(list) {
+    const seen = {};
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach((item) => {
+      const token = String(item || "").toUpperCase().charAt(0);
+      if (!token || LETTERS.indexOf(token) < 0 || seen[token]) return;
+      seen[token] = true;
+      out.push(token);
+    });
+    return out;
   }
 
-  function pickLetter(used) {
-    const pool = letterPool(used);
+  function loadRecent() {
+    try {
+      return cleanLetters(JSON.parse(localStorage.getItem(LETTER_KEY) || "[]")).slice(-LETTER_MEMORY);
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function rememberLetter(letter) {
+    const token = cleanLetters([letter])[0];
+    if (!token) return loadRecent();
+    const next = loadRecent().filter((item) => item !== token).concat(token).slice(-LETTER_MEMORY);
+    try { localStorage.setItem(LETTER_KEY, JSON.stringify(next)); } catch (error) { /* stockage refusé */ }
+    return next;
+  }
+
+  function letterPool(used, recent) {
+    const match = cleanLetters(used);
+    const rest = LETTERS.split("").filter((letter) => match.indexOf(letter) < 0);
+    if (!rest.length) return LETTERS.split("");
+    const avoided = recent === undefined ? loadRecent() : cleanLetters(recent);
+    const fresh = rest.filter((letter) => avoided.indexOf(letter) < 0);
+    return fresh.length ? fresh : rest;
+  }
+
+  function pickLetter(used, recent) {
+    const pool = letterPool(used, recent);
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
@@ -138,11 +171,11 @@ const Bac = (function () {
     state.winner = null;
   }
 
-  function halt(state, seat, letter) {
+  function halt(state, seat, letter, recent) {
     if (!state || state.phase !== "spin") return "Ce n'est plus le moment de tirer la lettre.";
     if (!seatOk(state, seat) || seat !== state.spinner) return "C'est à un autre joueur de tirer la lettre.";
     const token = String(letter || "").toUpperCase().charAt(0);
-    if (letterPool(state.used).indexOf(token) < 0) return "Cette lettre n'est pas dans le tirage.";
+    if (letterPool(state.used, recent).indexOf(token) < 0) return "Cette lettre n'est pas dans le tirage.";
     state.letter = token;
     state.phase = "letter";
     state.letterMarks = {};
@@ -408,9 +441,9 @@ const Bac = (function () {
   }
 
   return {
-    CATALOG, CATEGORIES, LETTERS, STOP_MS, MIN_CATS, MAX_CATS,
+    CATALOG, CATEGORIES, LETTERS, LETTER_MEMORY, STOP_MS, MIN_CATS, MAX_CATS,
     fold, stem, wordKey, startsWithLetter, voteKey, clip, readRow, filled, readyToStop,
-    normalizeCategories, catCount, letterPool, pickLetter, createGame,
+    normalizeCategories, catCount, cleanLetters, letterPool, pickLetter, loadRecent, rememberLetter, createGame,
     draft, submit, stop, tick, vote, nextRound, tally, halt, letterVote
   };
 })();
@@ -438,6 +471,7 @@ if (typeof document !== "undefined") {
   let wasDone = false;
   let noted = false;
   let roundId = "";
+  let rememberedUsed = "";
 
   function bacSettings() {
     const players = local ? local.names.length : (remote && remote.config && remote.config.humans ? Number(remote.config.humans) : count);
@@ -594,7 +628,7 @@ if (typeof document !== "undefined") {
   function bacRules() {
     return [
       ["Catégories", "On les choisit à la création, de 3 à 12. Décoche ce que tu ne veux pas, ou ajoute une catégorie perso."],
-      ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire."],
+      ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire. Les lettres déjà tirées, et les dernières de ce téléphone, reviennent plus tard."],
       ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
       ["Mots", "Chaque mot commence par la lettre, articles mis à part. On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
       ["Votes", "Un vote par mot distinct. V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas. Plus de refus que de validations : le mot tombe. À égalité, il passe. Une mauvaise lettre est refusée sans vote."],
@@ -1125,9 +1159,25 @@ if (typeof document !== "undefined") {
     markButtons(["again"]);
   }
 
+  function rememberUsed(model) {
+    const used = Bac.cleanLetters(model && model.used);
+    const key = used.join("");
+    if (!key) {
+      rememberedUsed = "";
+      return;
+    }
+    if (key === rememberedUsed) return;
+    const prev = rememberedUsed.split("").filter(Boolean);
+    rememberedUsed = key;
+    used.forEach((letter) => {
+      if (prev.indexOf(letter) < 0) Bac.rememberLetter(letter);
+    });
+  }
+
   function render() {
     const model = local || (remote ? viewFromRemote(remote) : null);
     if (!model) return;
+    rememberUsed(model);
     show("play");
     const spinning = model.phase === "spin" && currentSeat(model) === model.spinner;
     document.getElementById("letter").hidden = model.phase === "done" || (model.phase === "spin" && !spinning);
