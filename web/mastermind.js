@@ -227,6 +227,7 @@ function shiftMark(kind, delta) {
   }
   markBlack = black;
   markWhite = white;
+  clearMarkError();
   paintMarkPegs();
 }
 
@@ -238,11 +239,35 @@ function syncMark(code, active) {
     markWhite = 0;
   }
   document.getElementById("mark-box").classList.toggle("hidden", !active);
-  if (active) paintMarkPegs();
+  if (!active) clearMarkError();
+  else paintMarkPegs();
 }
 
 function markCounts() {
   return { black: markBlack, white: markWhite };
+}
+
+function markMistake(given, truth) {
+  if (given.black === truth.black && given.white === truth.white) return "";
+  if (given.black === truth.white && given.white === truth.black && given.black !== given.white) {
+    return "Tu as inversé rouge et blanc. Rouge : bien placée. Blanc : bonne couleur, mal placée.";
+  }
+  return "Ces indices ne correspondent pas au code. Rouge : bien placée. Blanc : bonne couleur. Tu as peut-être inversé les deux.";
+}
+
+function showMarkError(message) {
+  const box = document.getElementById("mark-box");
+  const note = document.getElementById("mark-note");
+  box.classList.toggle("is-wrong", Boolean(message));
+  if (note) {
+    note.hidden = !message;
+    note.textContent = message || "";
+  }
+  if (message) status.textContent = message;
+}
+
+function clearMarkError() {
+  showMarkError("");
 }
 
 function paintReveal(code) {
@@ -368,10 +393,12 @@ function submitMarks() {
     if (local.phase !== "mark" || !local.pending) return;
     const given = markCounts();
     const truth = scoreGuess(local.secret, local.pending);
-    if (given.black !== truth.black || given.white !== truth.white) {
-      status.textContent = "Ces indices ne correspondent pas au code.";
+    const mistake = markMistake(given, truth);
+    if (mistake) {
+      showMarkError(mistake);
       return;
     }
+    clearMarkError();
     local.guesses.push({ code: local.pending, black: given.black, white: given.white });
     local.pending = null;
     markBlack = 0;
@@ -387,7 +414,22 @@ function submitMarks() {
     return;
   }
   if (!remote || remote.phase !== "mark") return;
-  net.act("mark", markCounts()).catch((error) => { status.textContent = error.message; });
+  const view = remote.view || {};
+  const pending = view.pending && view.pending.code;
+  if (Array.isArray(view.secret) && view.secret.length === 4 && pending && pending.length === 4) {
+    const mistake = markMistake(markCounts(), scoreGuess(view.secret, pending));
+    if (mistake) {
+      showMarkError(mistake);
+      return;
+    }
+  }
+  clearMarkError();
+  net.act("mark", markCounts()).catch((error) => {
+    const swapped = /ne correspondent pas/i.test(error.message)
+      ? "Ces indices ne correspondent pas au code. Rouge : bien placée. Blanc : bonne couleur. Tu as peut-être inversé les deux."
+      : error.message;
+    showMarkError(swapped);
+  });
 }
 
 function mastermindSteps() {

@@ -1672,12 +1672,20 @@
   </div>
 
   <div class="dialog" id="settings-dialog" hidden>
-    <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <h2 id="settings-title">Partie</h2>
+    <div class="dialog-card is-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <h2 id="settings-title">Menu</h2>
+      <div class="menu-body">
+      <p class="lead">Thème</p>
+      <div class="choice thirds" id="yams-theme">
+        <button type="button" data-theme="system">Téléphone</button>
+        <button type="button" data-theme="light">Clair</button>
+        <button type="button" data-theme="dark">Sombre</button>
+      </div>
       <label class="field">Nom du joueur
         <input id="settings-name" class="name-input" maxlength="24" autocomplete="name">
       </label>
       <ul class="settings-list" id="settings-list"></ul>
+      </div>
       <button type="button" class="btn text" id="settings-close">Fermer</button>
     </div>
   </div>
@@ -3247,6 +3255,10 @@
         const helpId = "settings-help-" + index;
         return `<li><span class="setting-label">${escapeHtml(row[0])}</span><strong class="setting-value">${escapeHtml(row[1])}</strong><button type="button" class="help-btn" data-help="${helpId}" aria-label="Explication de ${escapeHtml(row[0])}">?</button></li><p class="help-text" id="${helpId}" hidden>${escapeHtml(row[2])}</p>`;
       }).join("");
+      const theme = window.Prefs ? Prefs.theme() : "system";
+      document.querySelectorAll("#yams-theme button").forEach((button) => {
+        button.classList.toggle("is-on", button.dataset.theme === theme);
+      });
       syncNameField();
     }
 
@@ -4071,6 +4083,13 @@
       if (event.target.id === "settings-open") {
         renderSettings();
         document.getElementById("settings-dialog").hidden = false;
+      }
+      const themeBtn = event.target.closest("#yams-theme button");
+      if (themeBtn) {
+        if (window.Prefs) Prefs.setTheme(themeBtn.dataset.theme);
+        document.querySelectorAll("#yams-theme button").forEach((button) => {
+          button.classList.toggle("is-on", button === themeBtn);
+        });
       }
       if (event.target.id === "settings-close" || event.target.id === "settings-dialog") {
         document.getElementById("settings-dialog").hidden = true;

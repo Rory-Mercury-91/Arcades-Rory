@@ -370,8 +370,6 @@ const Arcade = (() => {
   const gearIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.2 7.2 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.23.4.32.64.22l2.39-.96c.5.4 1.05.72 1.63.94l.36 2.54c.05.24.26.42.5.42h3.84c.24 0 .45-.18.5-.42l.36-2.54c.58-.22 1.12-.54 1.63-.94l2.39.96c.24.1.51 0 .64-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>`;
   const tablesIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.5 8.5h9M7.5 12h9M7.5 15.5h5"/></svg>`;
   const backIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 9h10.5a5.5 5.5 0 0 1 0 11H12"/></svg>`;
-  const refreshIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 0 0-9-9 9.7 9.7 0 0 0-6.7 2.7L3 8"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 3v5h5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 0 0 9 9 9.7 9.7 0 0 0 6.7-2.7L21 16"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 21v-5h-5"/></svg>`;
-  const rulesIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.4 9.3a2.7 2.7 0 1 1 3.4 2.6c-.7.3-1.2.8-1.2 1.6V14.2"/><circle cx="11.6" cy="17" r="0.9" fill="currentColor"/></svg>`;
   const statsIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4.5" height="8" rx="1.2" fill="currentColor"/><rect x="9.75" y="8" width="4.5" height="13" rx="1.2" fill="currentColor"/><rect x="16.5" y="3" width="4.5" height="18" rx="1.2" fill="currentColor"/></svg>`;
   const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="8.2" r="1.25" fill="currentColor"/><circle cx="15.8" cy="8.2" r="1.25" fill="currentColor"/><circle cx="8.2" cy="12" r="1.25" fill="currentColor"/><circle cx="15.8" cy="12" r="1.25" fill="currentColor"/><circle cx="8.2" cy="15.8" r="1.25" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.25" fill="currentColor"/></svg>`;
 
@@ -395,15 +393,12 @@ const Arcade = (() => {
         <a class="icon-btn" href="index.html" aria-label="Tous les jeux"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/></svg></a>
         <button type="button" class="icon-btn is-active" id="shell-play" aria-pressed="true" aria-label="Jeu">${playIcon}</button>
         <button type="button" class="icon-btn" id="shell-stats-tab" aria-pressed="false" aria-label="Évolution">${statsIcon}</button>
+        <button type="button" class="icon-btn" id="shell-menu-open" aria-label="Menu">${gearIcon}</button>
         ${backButton}
       </div>` : (options.hub ? "" : `<div class="brand-common">${backButton}</div>`);
     const toolsRow = tools ? `<div class="game-tools" id="shell-tools" hidden>
         <button type="button" class="table-code" id="table-code" hidden aria-label="Copier l'invitation"></button>
         <div class="tool-actions">
-          <button type="button" class="icon-btn" id="shell-reset" aria-label="Remettre à zéro">${refreshIcon}</button>
-          <button type="button" class="icon-btn" id="add-manche" hidden aria-label="Ajouter une manche">+1</button>
-          <button type="button" class="icon-btn" id="rules-open" aria-label="Règles">${rulesIcon}</button>
-          <button type="button" class="icon-btn" id="shell-settings-open" aria-label="Réglages">${gearIcon}</button>
           <button type="button" class="icon-btn" id="shell-leave" aria-label="Quitter la table"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
       </div>` : "";
@@ -433,9 +428,20 @@ const Arcade = (() => {
     header.insertAdjacentElement("afterend", evolution);
 
     document.body.insertAdjacentHTML("beforeend", `<div class="dialog" id="shell-settings" hidden>
-      <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="shell-settings-title">
-        <h2 id="shell-settings-title">Paramètres</h2>
-        <ul class="settings-list" id="shell-settings-list"></ul>
+      <div class="dialog-card is-sheet" role="dialog" aria-modal="true" aria-labelledby="shell-settings-title">
+        <h2 id="shell-settings-title">Menu</h2>
+        <div id="shell-menu-body">
+          <p class="lead">Thème</p>
+          <div class="choice thirds" id="shell-theme">
+            <button type="button" data-theme="system">Téléphone</button>
+            <button type="button" data-theme="light">Clair</button>
+            <button type="button" data-theme="dark">Sombre</button>
+          </div>
+          <ul class="settings-list" id="shell-settings-list"></ul>
+        </div>
+        <button type="button" class="btn" id="rules-open">Règles</button>
+        <button type="button" class="btn" id="add-manche" hidden>Nouvelle manche</button>
+        <button type="button" class="btn" id="shell-reset">Remettre à zéro</button>
         <button type="button" class="btn text" id="shell-settings-close">Fermer</button>
       </div>
     </div>
@@ -553,15 +559,36 @@ const Arcade = (() => {
 
     document.getElementById("shell-play").onclick = () => showView("play");
     document.getElementById("shell-stats-tab").onclick = () => showView("evolution");
-    document.getElementById("shell-settings-open").onclick = () => {
+    function paintThemeChoice() {
+      const chosen = window.Prefs ? Prefs.theme() : "system";
+      document.querySelectorAll("#shell-theme button").forEach((button) => {
+        button.classList.toggle("is-on", button.dataset.theme === chosen);
+      });
+    }
+    function closeMenu() {
+      document.getElementById("shell-settings").hidden = true;
+    }
+    function openMenu() {
       const rows = typeof options.settings === "function" ? options.settings() : [];
       document.getElementById("shell-settings-list").innerHTML = rows.map((row, index) => {
         const helpId = "shell-help-" + index;
         return `<li><span class="setting-label">${escapeHtml(row[0])}</span><strong class="setting-value">${escapeHtml(row[1])}</strong><button type="button" class="help-btn" data-help="${helpId}" aria-expanded="false" aria-label="Explication de ${escapeHtml(row[0])}">?</button></li><p class="help-text" id="${helpId}" hidden>${escapeHtml(row[2] || "")}</p>`;
       }).join("");
+      const rulesButton = document.getElementById("rules-open");
+      if (rulesButton) rulesButton.hidden = typeof options.rules !== "function";
+      paintThemeChoice();
       document.getElementById("shell-settings").hidden = false;
-    };
+    }
+    document.getElementById("shell-menu-open").onclick = openMenu;
+    bindChoice("shell-theme", (button) => {
+      if (window.Prefs) Prefs.setTheme(button.dataset.theme);
+      paintThemeChoice();
+    });
     document.getElementById("shell-settings").addEventListener("click", (event) => {
+      if (event.target.id === "shell-settings") {
+        closeMenu();
+        return;
+      }
       const button = event.target.closest("[data-help]");
       if (!button) return;
       const node = document.getElementById(button.dataset.help);
@@ -569,8 +596,11 @@ const Arcade = (() => {
       node.hidden = !node.hidden;
       button.setAttribute("aria-expanded", node.hidden ? "false" : "true");
     });
-    document.getElementById("shell-settings-close").onclick = () => { document.getElementById("shell-settings").hidden = true; };
-    document.getElementById("shell-reset").onclick = () => { document.getElementById("shell-reset-dialog").hidden = false; };
+    document.getElementById("shell-settings-close").onclick = closeMenu;
+    document.getElementById("shell-reset").onclick = () => {
+      closeMenu();
+      document.getElementById("shell-reset-dialog").hidden = false;
+    };
     document.getElementById("shell-reset-no").onclick = () => { document.getElementById("shell-reset-dialog").hidden = true; };
     document.getElementById("shell-reset-yes").onclick = () => {
       document.getElementById("shell-reset-dialog").hidden = true;
@@ -586,6 +616,12 @@ const Arcade = (() => {
     });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
+      const menu = document.getElementById("shell-settings");
+      if (menu && !menu.hidden) {
+        event.preventDefault();
+        closeMenu();
+        return;
+      }
       const dialog = document.getElementById("shell-leave-dialog");
       if (!dialog || dialog.hidden) return;
       event.preventDefault();
@@ -600,6 +636,7 @@ const Arcade = (() => {
     if (rulesButton) {
       rulesButton.hidden = typeof options.rules !== "function";
       rulesButton.onclick = () => {
+        closeMenu();
         const rows = options.rules ? options.rules() : [];
         document.getElementById("rules-body").innerHTML = `<ul class="rules">${rows.map((row) => `<li><strong>${escapeHtml(row[0])}.</strong> ${escapeHtml(row[1])}</li>`).join("")}</ul>`;
         const guide = document.getElementById("rules-guide");
@@ -619,6 +656,7 @@ const Arcade = (() => {
       if (typeof options.guide === "function") guideOn(options.game + "-tutorial", options.guide, "all");
     };
     document.getElementById("add-manche").onclick = () => {
+      closeMenu();
       dismissEnd();
       const again = document.getElementById("again");
       if (again) again.click();
@@ -1384,7 +1422,8 @@ const Arcade = (() => {
       "add-manche": "Lance une nouvelle manche.",
       "rules-open": "Affiche les règles.",
       "settings-open": "Affiche les paramètres de la partie.",
-      "shell-settings-open": "Affiche les paramètres de la partie.",
+      "shell-settings-open": "Affiche le menu : thème, règles, réglages.",
+      "shell-menu-open": "Ouvre le menu : thème, règles et réglages, sans quitter la partie.",
       "room-leave": "Quitte la table.",
       "shell-leave": "Quitte la table, après confirmation.",
       "table-code": "Copie le code de la table."

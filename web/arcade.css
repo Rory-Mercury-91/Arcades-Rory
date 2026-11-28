@@ -187,12 +187,26 @@ button.table-code[hidden] { display: none !important; }
 .dialog-card.is-sheet {
   display: flex;
   flex-direction: column;
-  max-height: min(440px, 68dvh);
+  max-height: min(560px, 78dvh);
   overflow: hidden;
 }
 
 .dialog-card.is-sheet h2,
 .dialog-card.is-sheet .btn { flex: none; }
+
+#shell-menu-body, .menu-body {
+  min-height: 0;
+  overflow: auto;
+  margin: 0 0 8px;
+}
+
+#shell-theme, #yams-theme { margin: 0 0 12px; }
+#shell-theme button, #yams-theme button { background: var(--bg); color: var(--ink); }
+#shell-theme button.is-on, #yams-theme button.is-on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
 
 #rules-body {
   min-height: 0;
@@ -550,6 +564,17 @@ button[hidden] { display: none !important; }
   border: 1px solid var(--line);
   background: var(--card);
 }
+#mark-box.is-wrong {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#mark-note {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+}
+#mark-note[hidden] { display: none !important; }
 .mark-line {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) minmax(148px, auto);
@@ -1084,6 +1109,20 @@ button[hidden] { display: none !important; }
 .bac-vote button.is-on[data-vote=""] {
   border-color: var(--ink);
 }
+
+.doku-lives {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.doku-lives i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 38%, var(--card));
+}
+.doku-lives i.is-on { background: var(--accent); }
 
 .doku-board {
   display: grid;

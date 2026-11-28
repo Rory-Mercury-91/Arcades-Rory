@@ -2,6 +2,7 @@
 const Doku = (() => {
   const CAT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.2 9.1 4.6 4.8c-.3-.5.3-1.1.8-.8L9 6.6c.6-.3 1.3-.5 2-.6h2c.7.1 1.4.3 2 .6l3.6-2.6c.5-.3 1.1.3.8.8l-2.6 4.3c1.2 1.2 1.9 2.7 1.9 4.3 0 3.3-3 5.7-5.7 5.7h0c-2.7 0-5.7-2.4-5.7-5.7 0-1.6.7-3.1 1.9-4.3z"/><circle cx="9.4" cy="13" r="1.15" fill="var(--card)"/><circle cx="14.6" cy="13" r="1.15" fill="var(--card)"/></svg>`;
   const CROSS_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M7 7l10 10M17 7 7 17"/></svg>`;
+  const LIFE_MAX = 5;
 
   function shuffle(list) {
     const next = list.slice();
@@ -314,19 +315,90 @@ const Doku = (() => {
     return colors;
   }
 
-  function chatClues(size, level) {
-    if (level === "easy") return Math.max(1, Math.floor(size / 3));
-    if (level === "medium") return size <= 6 ? 1 : 1;
-    return 0;
+  function toneCounts(size, colors) {
+    const counts = Array(size).fill(0);
+    colors.forEach((tone) => {
+      if (tone >= 0 && tone < size) counts[tone] += 1;
+    });
+    return counts;
+  }
+
+  // En difficile : aucune région d'une seule case (ça montrerait le chat), une couleur à exactement deux cases.
+  function hardColorsOk(size, colors) {
+    const counts = toneCounts(size, colors);
+    return counts.every((count) => count >= 2) && counts.some((count) => count === 2);
+  }
+
+  function pinchPair(size, colors, spots) {
+    const next = colors.slice();
+    const order = shuffle(spots.map((_, index) => index));
+    for (let i = 0; i < order.length; i += 1) {
+      const tone = order[i];
+      const cat = spots[tone];
+      const adj = shuffle(around(size, cat));
+      if (!adj.length) continue;
+      const pair = adj[0];
+      const stolen = next[pair];
+      next[pair] = tone;
+      let stuck = false;
+      for (let index = 0; index < next.length; index += 1) {
+        if (next[index] !== tone || index === cat || index === pair) continue;
+        const options = around(size, index).map((cell) => next[cell]).filter((other) => other >= 0 && other !== tone);
+        if (!options.length) {
+          stuck = true;
+          break;
+        }
+        next[index] = options[Math.floor(Math.random() * options.length)];
+      }
+      if (stuck) {
+        next.splice(0, next.length, ...colors);
+        continue;
+      }
+      if (stolen !== tone && toneCounts(size, next)[stolen] < 2) {
+        next.splice(0, next.length, ...colors);
+        continue;
+      }
+      if (hardColorsOk(size, next)) return next;
+      next.splice(0, next.length, ...colors);
+    }
+    return null;
+  }
+
+  function chatClues(level) {
+    return level === "hard" ? 0 : 1;
+  }
+
+  function chatPuzzle(size, spots, colors, given) {
+    const solution = Array(size * size).fill(0);
+    spots.forEach((index) => { solution[index] = 1; });
+    return {
+      kind: "chatdoku",
+      size,
+      given,
+      values: given.slice(),
+      colors,
+      solution,
+      notes: emptyNotes(size),
+      marks: emptyMarks(size),
+      lives: LIFE_MAX,
+      lost: false,
+      miss: ""
+    };
   }
 
   function chatMake(size, level) {
-    for (let attempt = 0; attempt < 48; attempt += 1) {
+    let fallback = null;
+    const want = chatClues(level);
+    for (let attempt = 0; attempt < 80; attempt += 1) {
       const spots = placeCats(size);
       if (!spots) continue;
-      const colors = growRegions(size, spots);
-      const want = chatClues(size, level);
-      const keep = shuffle(spots.slice()).slice(0, want);
+      let colors = growRegions(size, spots);
+      if (want === 0) {
+        const pinched = pinchPair(size, colors, spots);
+        if (!pinched) continue;
+        colors = pinched;
+      }
+      const keep = want ? [shuffle(spots.slice())[0]] : [];
       const given = Array(size * size).fill(0);
       keep.forEach((index) => { given[index] = 1; });
       const locked = Array(size).fill(-1);
@@ -338,27 +410,20 @@ const Doku = (() => {
         locked[row] = index % size;
       });
       if (clash) continue;
+      if (given.filter(Boolean).length !== want) continue;
       const found = chatCount(size, colors, locked, 2);
-      if (found !== 1 && want === 0) {
-        const extra = spots[Math.floor(Math.random() * spots.length)];
-        given[extra] = 1;
-        locked[Math.floor(extra / size)] = extra % size;
-        if (chatCount(size, colors, locked, 2) !== 1) continue;
-      } else if (found !== 1) continue;
-      const solution = Array(size * size).fill(0);
-      spots.forEach((index) => { solution[index] = 1; });
-      return {
-        kind: "chatdoku",
-        size,
-        given,
-        values: given.slice(),
-        colors,
-        solution,
-        notes: emptyNotes(size),
-        marks: emptyMarks(size)
-      };
+      const puzzle = chatPuzzle(size, spots, colors, given);
+      if (found === 1) return puzzle;
+      fallback = puzzle;
     }
-    return chatMake(size, "easy");
+    if (fallback) return fallback;
+    if (level !== "easy") return chatMake(size, "easy");
+    const spots = placeCats(size);
+    if (!spots) return chatMake(size, "easy");
+    const colors = growRegions(size, spots);
+    const given = Array(size * size).fill(0);
+    given[spots[0]] = 1;
+    return chatPuzzle(size, spots, colors, given);
   }
 
   function make(kind, size, level) {
@@ -478,7 +543,10 @@ const Doku = (() => {
       colors: kind === "chatdoku" ? (view.colors || []).map((value) => Number(value) || 0) : null,
       solution: (view.solution || []).map((value) => Number(value) || 0),
       notes: emptyNotes(size),
-      marks: readMarks(size, view.marks)
+      marks: readMarks(size, view.marks),
+      lives: kind === "chatdoku" ? Math.max(0, Math.min(LIFE_MAX, Number(view.lives == null ? LIFE_MAX : view.lives))) : 0,
+      lost: Boolean(view.lost),
+      miss: String(view.miss || "")
     };
   }
 
@@ -541,7 +609,10 @@ const Doku = (() => {
         ["Grille", boardSize + " × " + boardSize, kind === "sudoku"
           ? "Chiffres de 1 à " + boardSize + ", sans doublon sur la ligne, la colonne ni le bloc."
           : "Un chat par ligne, colonne et couleur. Jamais l'un contre l'autre, même en diagonal."],
-        ["Niveau", levelLabel(puzzle && remote && remote.config ? remote.config.level : level), "Facile laisse plus d'indices. Difficile en retire davantage."],
+        ["Niveau", levelLabel(puzzle && remote && remote.config ? remote.config.level : level), kind === "chatdoku"
+          ? "Facile et moyen : un chat déjà posé. Difficile : aucun chat, mais une couleur n'a que deux cases."
+          : "Facile laisse plus d'indices. Difficile en retire davantage."],
+        ...(kind === "chatdoku" ? [["Vies", (puzzle && puzzle.lives != null ? puzzle.lives : LIFE_MAX) + " / " + LIFE_MAX, "Un chat posé au mauvais endroit retire une vie. À zéro, la grille est perdue."]] : []),
         ...(kind === "chatdoku" ? [["Croix", currentAid() === "free" ? "Libre" : "Guidé", "Guidé barre ligne, colonne, couleur et cases collées. Libre : tu poses les croix."]] : []),
         ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Solo. En ligne, le code sert à reprendre la même grille plus tard."]
       ];
@@ -559,6 +630,7 @@ const Doku = (() => {
         ["Chats", "Pose un chat par ligne et par colonne. Deux chats ne peuvent pas se toucher, même par un coin."],
         ["Couleurs", "Chaque couleur n'accueille qu'un chat. La grille change à chaque partie, jusqu'à neuf couleurs."],
         ["Croix", "Une croix note une case sans chat. En guidé, poser un chat barre tout de suite sa ligne, sa colonne, sa couleur et les cases collées — rien de plus."],
+        ["Vies", "Cinq cœurs. Un chat au mauvais endroit en retire un. À zéro, la partie est perdue."],
         ["Fin", "Quand tous les chats sont bien placés, la partie est gagnée. Nouvelle manche tire une nouvelle grille."]
       ];
     }
@@ -672,19 +744,47 @@ const Doku = (() => {
     const show = match.show;
 
     function maybeGuide() {
-      const playing = local ? !solved(local) : Boolean(remote && remote.phase === "play");
+      const playing = local
+        ? (!solved(local) && !isLost(local))
+        : Boolean(remote && remote.phase === "play");
       Arcade.playGuide(kind + "-tutorial", steps, playing);
     }
 
+    function isLost(puzzle) {
+      return kind === "chatdoku" && Boolean(puzzle && (puzzle.lost || (puzzle.lives != null && puzzle.lives <= 0)) && !solved(puzzle));
+    }
+
     function statusText(puzzle, over) {
+      if (isLost(puzzle)) return "Plus de vies. La grille est perdue.";
       if (over) return "Grille terminée.";
       if (kind === "sudoku") {
         return pencil ? "Crayon : les petits chiffres ne remplissent pas la case." : "Choisis une case, puis un chiffre.";
       }
+      if (puzzle.miss) return puzzle.miss;
       if (tool === "cross") return "Croix : les cases où tu es sûr qu'il n'y a pas de chat.";
       const left = puzzle.size - puzzle.values.filter((value) => value === 1).length;
       if (left <= 0) return "Vérifie les chats en trop, ou les couleurs en double.";
       return left + (left > 1 ? " chats à placer." : " chat à placer.");
+    }
+
+    function paintLives(puzzle) {
+      let node = document.getElementById("doku-lives");
+      if (kind !== "chatdoku") {
+        if (node) node.hidden = true;
+        return;
+      }
+      if (!node) {
+        node = document.createElement("p");
+        node.id = "doku-lives";
+        node.className = "doku-lives";
+        grid.parentNode.insertBefore(node, grid);
+      }
+      const lives = Math.max(0, Math.min(LIFE_MAX, puzzle && puzzle.lives != null ? puzzle.lives : LIFE_MAX));
+      node.hidden = false;
+      node.setAttribute("aria-label", lives + (lives > 1 ? " vies" : " vie"));
+      node.innerHTML = Array.from({ length: LIFE_MAX }, (_, index) => {
+        return `<i${index < lives ? ' class="is-on"' : ""} aria-hidden="true"></i>`;
+      }).join("");
     }
 
     function paintPad(puzzle, over) {
@@ -692,7 +792,7 @@ const Doku = (() => {
         pad.hidden = false;
         pad.innerHTML = `<button type="button" data-tool="cat" class="${tool === "cat" ? "is-on" : ""}" aria-pressed="${tool === "cat" ? "true" : "false"}">Chat</button>
           <button type="button" data-tool="cross" class="${tool === "cross" ? "is-on" : ""}" aria-pressed="${tool === "cross" ? "true" : "false"}">Croix</button>`;
-        pad.querySelectorAll("button").forEach((button) => { button.disabled = over; });
+        pad.querySelectorAll("button").forEach((button) => { button.disabled = over || isLost(puzzle); });
         return;
       }
       pad.hidden = false;
@@ -724,7 +824,7 @@ const Doku = (() => {
         const classes = ["doku-cell"];
         if (locked) classes.push("is-given");
         if (selected === index) classes.push("is-on");
-        if (bad.has(index)) classes.push("is-bad");
+        if (bad.has(index) || puzzle.flash === index) classes.push("is-bad");
         if (kind === "sudoku") {
           if ((col + 1) % box.w === 0) classes.push("is-box-right");
           if ((row + 1) % box.h === 0) classes.push("is-box-bottom");
@@ -746,38 +846,42 @@ const Doku = (() => {
         } else if ((puzzle.notes[index] || []).length) {
           inner = `<small>${puzzle.notes[index].join(" ")}</small>`;
         }
-        html += `<button type="button" class="${classes.join(" ")}" data-i="${index}"${tone}${over || (kind === "chatdoku" && locked) ? " disabled" : ""} aria-label="${label}">${inner}</button>`;
+        html += `<button type="button" class="${classes.join(" ")}" data-i="${index}"${tone}${over || isLost(puzzle) || (kind === "chatdoku" && locked) ? " disabled" : ""} aria-label="${label}">${inner}</button>`;
       }
       grid.innerHTML = html;
     }
 
     function finishIfNeeded(puzzle, stamp) {
-      const over = solved(puzzle);
+      const won = solved(puzzle);
+      const lost = isLost(puzzle);
+      const over = won || lost;
       if (over && stamp && stamp !== lastStamp) {
         lastStamp = stamp;
-        Arcade.recordStats(kind, [{ name: Arcade.playerName() || "Toi", result: "win" }]);
+        Arcade.recordStats(kind, [{ name: Arcade.playerName() || "Toi", result: won ? "win" : "loss" }]);
       }
       return over;
     }
 
     function paintLocal() {
       const over = finishIfNeeded(local, local.stamp);
+      paintLives(local);
       paintGrid(local, over);
       paintPad(local, over);
       document.getElementById("hint").disabled = over;
       status.textContent = statusText(local, over);
-      Arcade.announceOnce(kind, over, `<p>${Arcade.escapeHtml(statusText(local, true))}</p>`);
+      Arcade.announceOnce(kind, over, `<p>${Arcade.escapeHtml(statusText(local, over))}</p>`);
       maybeGuide();
     }
 
     function paintRemote(state) {
       const puzzle = fromView(kind, state.view || {});
-      const over = state.phase === "done";
+      const over = state.phase === "done" || isLost(puzzle);
+      paintLives(puzzle);
       paintGrid(puzzle, over);
       paintPad(puzzle, over);
       document.getElementById("hint").disabled = over;
       status.textContent = statusText(puzzle, over);
-      Arcade.announceOnce(kind, over, `<p>${Arcade.escapeHtml(statusText(puzzle, true))}</p>`);
+      Arcade.announceOnce(kind, over, `<p>${Arcade.escapeHtml(statusText(puzzle, over))}</p>`);
       if (over) finishIfNeeded(puzzle, state.code + ":" + (state.view && state.view.stamp));
       maybeGuide();
     }
@@ -792,15 +896,23 @@ const Doku = (() => {
       lastStamp = "";
       local = make(kind, size, level);
       if (!local.marks) local.marks = emptyMarks(local.size);
+      if (kind === "chatdoku") {
+        local.lives = LIFE_MAX;
+        local.lost = false;
+        local.miss = "";
+        local.flash = -1;
+      }
       local.stamp = String(Date.now());
       show("play");
       paintLocal();
     }
 
     function applyLocal(index, value) {
-      if (!local || solved(local)) return;
+      if (!local || solved(local) || isLost(local)) return;
       if (local.given[index]) return;
       if (kind === "chatdoku") {
+        local.miss = "";
+        local.flash = -1;
         if (tool === "cross") {
           if (local.values[index]) {
             local.values[index] = 0;
@@ -810,9 +922,16 @@ const Doku = (() => {
           }
         } else if (local.values[index]) {
           local.values[index] = 0;
-        } else {
+        } else if (local.solution[index]) {
           local.values[index] = 1;
           local.marks[index] = 0;
+        } else {
+          local.lives = Math.max(0, (local.lives == null ? LIFE_MAX : local.lives) - 1);
+          local.flash = index;
+          local.miss = local.lives
+            ? "Ce n'est pas un chat. " + local.lives + (local.lives > 1 ? " vies restantes." : " vie restante.")
+            : "Ce n'est pas un chat. Plus de vies.";
+          if (!local.lives) local.lost = true;
         }
         paintLocal();
         return;
@@ -832,7 +951,7 @@ const Doku = (() => {
     }
 
     function hintLocal() {
-      if (!local || solved(local)) return;
+      if (!local || solved(local) || isLost(local)) return;
       const holes = [];
       local.values.forEach((value, index) => {
         if (!local.given[index] && value !== local.solution[index]) holes.push(index);
