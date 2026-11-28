@@ -375,6 +375,8 @@ const Arcade = (() => {
   const statsIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4.5" height="8" rx="1.2" fill="currentColor"/><rect x="9.75" y="8" width="4.5" height="13" rx="1.2" fill="currentColor"/><rect x="16.5" y="3" width="4.5" height="18" rx="1.2" fill="currentColor"/></svg>`;
   const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="8.2" r="1.25" fill="currentColor"/><circle cx="15.8" cy="8.2" r="1.25" fill="currentColor"/><circle cx="8.2" cy="12" r="1.25" fill="currentColor"/><circle cx="15.8" cy="12" r="1.25" fill="currentColor"/><circle cx="8.2" cy="15.8" r="1.25" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.25" fill="currentColor"/></svg>`;
 
+  let leaveNow = null;
+
   function mountShell(options) {
     const tools = options.tools !== false;
     const header = document.createElement("header");
@@ -452,6 +454,14 @@ const Arcade = (() => {
         <button type="button" class="btn primary" id="shell-reset-yes">Tout effacer</button>
         <button type="button" class="btn text" id="shell-reset-no">Annuler</button>
       </div>
+    </div>
+    <div class="dialog is-center" id="shell-leave-dialog" hidden>
+      <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="shell-leave-title">
+        <h2 id="shell-leave-title">Quitter la table</h2>
+        <p>La partie est en cours. Tu quittes vraiment ?</p>
+        <button type="button" class="btn primary" id="shell-leave-yes">Quitter</button>
+        <button type="button" class="btn text" id="shell-leave-no">Rester</button>
+      </div>
     </div>`);
 
     function paintLink(online, code) {
@@ -499,10 +509,42 @@ const Arcade = (() => {
       if (!play) paintStats();
     }
 
+    function closeLeaveDialog() {
+      const dialog = document.getElementById("shell-leave-dialog");
+      if (dialog) dialog.hidden = true;
+    }
+
+    function doLeave() {
+      closeLeaveDialog();
+      if (options.onLeave) options.onLeave();
+    }
+
+    function askLeave() {
+      const end = document.getElementById("end-dialog");
+      if (end && !end.hidden) {
+        doLeave();
+        return;
+      }
+      const dialog = document.getElementById("shell-leave-dialog");
+      if (!dialog) {
+        doLeave();
+        return;
+      }
+      dialog.hidden = false;
+      const stay = document.getElementById("shell-leave-no");
+      if (stay) stay.focus();
+    }
+
+    leaveNow = doLeave;
+
     if (backNode) {
       backNode.onclick = () => {
         if (!evolution.hidden) {
           showView("play");
+          return;
+        }
+        if (leaveNode && !leaveNode.hidden) {
+          askLeave();
           return;
         }
         leaveBack();
@@ -536,11 +578,19 @@ const Arcade = (() => {
       showView("play");
     };
     const leaveNode = document.getElementById("shell-leave");
-    if (leaveNode) {
-      leaveNode.onclick = () => {
-        if (options.onLeave) options.onLeave();
-      };
-    }
+    if (leaveNode) leaveNode.onclick = askLeave;
+    document.getElementById("shell-leave-no").onclick = closeLeaveDialog;
+    document.getElementById("shell-leave-yes").onclick = doLeave;
+    document.getElementById("shell-leave-dialog").addEventListener("click", (event) => {
+      if (event.target.id === "shell-leave-dialog") closeLeaveDialog();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const dialog = document.getElementById("shell-leave-dialog");
+      if (!dialog || dialog.hidden) return;
+      event.preventDefault();
+      closeLeaveDialog();
+    });
     function setLeave(on) {
       if (leaveNode) leaveNode.hidden = !on;
       const again = document.getElementById("add-manche");
@@ -637,8 +687,8 @@ const Arcade = (() => {
     };
     document.getElementById("end-leave").onclick = () => {
       dismissEnd();
-      const leave = document.getElementById("shell-leave") || document.getElementById("room-leave");
-      if (leave) leave.click();
+      if (typeof leaveNow === "function") leaveNow();
+      else if (document.getElementById("room-leave")) document.getElementById("room-leave").click();
       else window.location.href = "index.html";
     };
   }
@@ -1336,7 +1386,7 @@ const Arcade = (() => {
       "settings-open": "Affiche les paramètres de la partie.",
       "shell-settings-open": "Affiche les paramètres de la partie.",
       "room-leave": "Quitte la table.",
-      "shell-leave": "Quitte la table.",
+      "shell-leave": "Quitte la table, après confirmation.",
       "table-code": "Copie le code de la table."
     };
     if (captions[node.id]) return captions[node.id];
