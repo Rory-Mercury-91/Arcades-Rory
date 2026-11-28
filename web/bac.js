@@ -240,7 +240,7 @@ const Bac = (function () {
       letterMarks: {},
       letterVoted: blanks(count, false),
       round: 1,
-      rounds: Math.max(3, Math.min(8, Number(rounds) || 5)),
+      rounds: 1,
       stopAt: null,
       phase: "spin",
       turn: spinner,
@@ -405,14 +405,10 @@ const Bac = (function () {
     state.gained = result.points;
     state.marks = result.marks;
     state.scores = state.scores.map((score, index) => Number(score || 0) + result.points[index]);
-    if (state.round >= state.rounds) {
-      state.phase = "done";
-      const best = Math.max.apply(null, state.scores);
-      const tops = state.scores.filter((score) => score === best);
-      state.winner = tops.length === 1 ? state.scores.indexOf(best) : -1;
-      return;
-    }
-    state.phase = "show";
+    state.phase = "done";
+    const best = Math.max.apply(null, state.scores);
+    const tops = state.scores.filter((score) => score === best);
+    state.winner = tops.length === 1 ? state.scores.indexOf(best) : -1;
   }
 
   function vote(state, seat, ballot) {
@@ -454,7 +450,6 @@ if (typeof document !== "undefined") {
   const sheet = document.getElementById("sheet");
   const status = document.getElementById("status");
   let count = 2;
-  let rounds = 5;
   let picked = Bac.CATALOG.filter((item) => item.pick).map((item) => ({ id: item.id, label: item.label, detail: item.detail || "" }));
   let extras = [];
   let local = null;
@@ -475,12 +470,11 @@ if (typeof document !== "undefined") {
 
   function bacSettings() {
     const players = local ? local.names.length : (remote && remote.config && remote.config.humans ? Number(remote.config.humans) : count);
-    const total = local ? local.rounds : (remote && remote.config && remote.config.rounds ? Number(remote.config.rounds) : rounds);
     const online = Boolean(remote);
     return [
       ["Joueurs", String(players), "De 2 à 5 joueurs. En ligne, chacun écrit sur son téléphone."],
       ["Catégories", String((local && local.categories) ? local.categories.length : (remote && remote.config && remote.config.categories ? remote.config.categories.length : picked.length)), "On les choisit à la création. 3 à 12 cases, une liste plus une catégorie perso si besoin."],
-      ["Manche", String(total), "Un joueur arrête le défilement. Les autres votent Oui ou Non. Si Non l'emporte, on retire."],
+      ["Manche", "À la suite", "Une lettre, une manche. À la fin, Nouvelle manche relance avec les mêmes joueurs. Le score général reste sur ce téléphone."],
       ["Points", "0 · 5 · 10 · 15", "Vide, mauvaise lettre ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
       ["Votes", "Un vote par mot", "Même mot, un seul vote. On ignore les abstentions. Plus de X que de V : le mot tombe. À égalité, il passe."],
       ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone, on se passe l'écran. En ligne, STOP laisse une minute aux autres."]
@@ -504,7 +498,7 @@ if (typeof document !== "undefined") {
     onLeave() { leaveTable(); },
     onLocal() { startLocal(); },
     onOnline(name) {
-      net.create(name, { humans: count, rounds, categories: chosenCategories() }).catch((error) => {
+      net.create(name, { humans: count, rounds: 1, categories: chosenCategories() }).catch((error) => {
         document.getElementById("create-error").textContent = error.message;
       });
     },
@@ -517,12 +511,6 @@ if (typeof document !== "undefined") {
         <button type="button" id="count-less" aria-label="Moins de joueurs">−</button>
         <strong id="count-value">2</strong>
         <button type="button" id="count-more" aria-label="Plus de joueurs">+</button>
-      </div>
-      <p class="lead">Manches</p>
-      <div class="stepper">
-        <button type="button" id="rounds-less" aria-label="Moins de manches">−</button>
-        <strong id="rounds-value">5</strong>
-        <button type="button" id="rounds-more" aria-label="Plus de manches">+</button>
       </div>
       <p class="lead">Catégories</p>
       <p class="hint" id="cat-hint">Décoche ce que tu ne veux pas. 3 à 12 cases.</p>
@@ -628,7 +616,7 @@ if (typeof document !== "undefined") {
   function bacRules() {
     return [
       ["Catégories", "On les choisit à la création, de 3 à 12. Décoche ce que tu ne veux pas, ou ajoute une catégorie perso."],
-      ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire. Les lettres déjà tirées, et les dernières de ce téléphone, reviennent plus tard."],
+      ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire. Les lettres déjà tirées, et les dernières de ce téléphone, reviennent plus tard. À la fin, Nouvelle manche relance une lettre avec les mêmes joueurs."],
       ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
       ["Mots", "Chaque mot commence par la lettre, articles mis à part. On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
       ["Votes", "Un vote par mot distinct. V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas. Plus de refus que de validations : le mot tombe. À égalité, il passe. Une mauvaise lettre est refusée sans vote."],
@@ -738,7 +726,7 @@ if (typeof document !== "undefined") {
     const done = model.phase === "done";
     Arcade.announceOnce("bac", done, done ? podiumHtml(model) : "");
     const again = document.getElementById("end-again");
-    if (again) again.textContent = "Nouvelle partie";
+    if (again) again.textContent = "Nouvelle manche";
     if (!done) {
       wasDone = false;
       noted = false;
@@ -1063,7 +1051,7 @@ if (typeof document !== "undefined") {
       letterMarks: view.letterMarks || {},
       letterVoted: view.letterVoted || [],
       round: Number(view.round) || 1,
-      rounds: Number(view.rounds) || Number(state.config && state.config.rounds) || 5,
+      rounds: 1,
       stopAt: view.stopAt == null ? null : Number(view.stopAt),
       phase: step === "play" ? "write" : step,
       turn: state.you,
@@ -1185,7 +1173,7 @@ if (typeof document !== "undefined") {
     document.getElementById("letter").classList.toggle("is-spin", spinning);
     document.getElementById("round-note").textContent = model.phase === "done"
       ? ranking(model)
-      : ("Manche " + model.round + " / " + model.rounds + (model.used && model.used.length ? " · " + model.used.join(" ") : ""));
+      : (model.letter ? ("Lettre " + model.letter) : "Tirage de la lettre");
     paintScores(model);
     match.totals.paint(document.getElementById("round-totals"), model.names, model.scores, model.phase !== "done");
     const seat = currentSeat(model);
@@ -1258,7 +1246,7 @@ if (typeof document !== "undefined") {
   }
 
   function startLocal() {
-    local = Bac.createGame(playerNames(), rounds, chosenCategories());
+    local = Bac.createGame(playerNames(), 1, chosenCategories());
     remote = null;
     draft = null;
     ballot = {};
@@ -1401,14 +1389,6 @@ if (typeof document !== "undefined") {
     document.getElementById("count-value").textContent = String(count);
     paintNames();
   };
-  document.getElementById("rounds-less").onclick = () => {
-    rounds = Math.max(3, rounds - 1);
-    document.getElementById("rounds-value").textContent = String(rounds);
-  };
-  document.getElementById("rounds-more").onclick = () => {
-    rounds = Math.min(8, rounds + 1);
-    document.getElementById("rounds-value").textContent = String(rounds);
-  };
   document.getElementById("cat-add").onclick = () => {
     const input = document.getElementById("cat-new");
     const label = Bac.clip(input.value).slice(0, 32);
@@ -1429,11 +1409,10 @@ if (typeof document !== "undefined") {
 
   function paintLobby(state) {
     const humans = state.config && state.config.humans ? Number(state.config.humans) : 2;
-    const total = state.config && state.config.rounds ? Number(state.config.rounds) : 5;
     const ready = (state.names || []).length >= humans;
     const cats = state.config && Array.isArray(state.config.categories) ? state.config.categories.length : 0;
     match.fillLobby(state, {
-      role: humans + " joueurs, " + total + " manches" + (cats ? ", " + cats + " catégories." : "."),
+      role: humans + " joueurs" + (cats ? ", " + cats + " catégories." : "."),
       note: ready ? "Tout le monde est là." : "En attente des autres joueurs.",
       ready,
       host: state.you === 0

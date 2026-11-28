@@ -496,13 +496,13 @@ const Doku = (() => {
         return [
           ["Chiffres", "Remplis chaque case. Un chiffre ne se répète ni sur sa ligne, ni sur sa colonne, ni dans son bloc."],
           ["Indices", "Les cases déjà remplies restent. Le crayon pose des petits chiffres, sans valider."],
-          ["Fin", "Quand la grille est juste, la partie est gagnée. Rejouer tire une nouvelle grille."]
+          ["Fin", "Quand la grille est juste, la partie est gagnée. Nouvelle manche tire une nouvelle grille."]
         ];
       }
       return [
         ["Chats", "Pose un chat par ligne et par colonne. Deux chats ne peuvent pas se toucher, même par un coin."],
         ["Couleurs", "Chaque couleur n'accueille qu'un chat. La grille change à chaque partie, jusqu'à neuf couleurs."],
-        ["Fin", "Quand tous les chats sont bien placés, la partie est gagnée. Rejouer tire une nouvelle grille."]
+        ["Fin", "Quand tous les chats sont bien placés, la partie est gagnée. Nouvelle manche tire une nouvelle grille."]
       ];
     }
 

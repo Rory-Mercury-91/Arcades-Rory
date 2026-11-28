@@ -676,7 +676,7 @@ const Arcade = (() => {
       <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="end-title">
         <h2 id="end-title">Fin de partie</h2>
         <div id="end-body"></div>
-        <button type="button" class="btn primary" id="end-again">Rejouer</button>
+        <button type="button" class="btn primary" id="end-again">Nouvelle manche</button>
         <button type="button" class="btn text" id="end-leave">Quitter</button>
       </div>
     </div>`);
@@ -1381,7 +1381,7 @@ const Arcade = (() => {
       "shell-back": back,
       "reset-top": "Remet la partie à zéro.",
       "shell-reset": "Remet la partie à zéro.",
-      "add-manche": "Ajoute une manche.",
+      "add-manche": "Lance une nouvelle manche.",
       "rules-open": "Affiche les règles.",
       "settings-open": "Affiche les paramètres de la partie.",
       "shell-settings-open": "Affiche les paramètres de la partie.",

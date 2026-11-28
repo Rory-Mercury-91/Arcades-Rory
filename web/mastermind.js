@@ -87,7 +87,7 @@ const match = Arcade.mountMatch({
     return [
       ["Code", "Quatre couleurs à deviner, dans le nombre d'essais choisi."],
       ["Indices", "Un pion rouge : bonne couleur, bien placée. Un pion blanc : bonne couleur, mal placée. À deux, celui qui a posé le code place ces pions."],
-      ["Manche", "+1 relance une partie avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
+      ["Manche", "À la fin, Nouvelle manche relance avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
     ];
   },
   guide: mastermindSteps,

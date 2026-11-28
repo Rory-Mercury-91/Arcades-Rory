@@ -154,7 +154,7 @@ const match = Arcade.mountMatch({
     return [
       ["Cases", "Le chiffre compte les mines autour. Une mine élimine le joueur."],
       ["Marquer", "Ouvrir découvre une case et passe le tour. Marquer pose une croix, sans passer le tour."],
-      ["Manche", "+1 relance une partie avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
+      ["Manche", "À la fin, Nouvelle manche relance avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
     ];
   },
   guide: minesSteps,
