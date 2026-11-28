@@ -1,15 +1,15 @@
 // Petit Bac : une lettre, neuf colonnes, tout le monde écrit, puis on vote.
 const Bac = (function () {
   const CATEGORIES = [
-    { id: "prenom", label: "Prénoms masculins / féminins" },
-    { id: "metier", label: "Métiers" },
-    { id: "objet", label: "Objets du quotidien" },
-    { id: "fruit", label: "Fruits / Légumes" },
-    { id: "fleur", label: "Fleurs / Arbres" },
-    { id: "animal", label: "Animaux / Mammifères / Oiseaux / Insectes / Poissons / Races de chien" },
-    { id: "lieu", label: "Pays / Villes / Capitales" },
-    { id: "eau", label: "Mers et océans / Fleuves et rivières" },
-    { id: "titre", label: "Titres de films / Titres de séries télé / Titres de dessins animés (anime japonais compris) / Titres d'émissions de télé" }
+    { id: "prenom", label: "Prénom", detail: "Garçon ou fille" },
+    { id: "metier", label: "Métier", detail: "" },
+    { id: "objet", label: "Objet", detail: "Du quotidien" },
+    { id: "fruit", label: "Fruit ou légume", detail: "" },
+    { id: "fleur", label: "Fleur ou arbre", detail: "" },
+    { id: "animal", label: "Animal", detail: "Mammifère, oiseau, insecte, poisson, race de chien…" },
+    { id: "lieu", label: "Lieu", detail: "Pays, ville ou capitale" },
+    { id: "eau", label: "Mer ou fleuve", detail: "Océan, mer, fleuve ou rivière" },
+    { id: "titre", label: "Titre", detail: "Film, série, dessin animé ou émission" }
   ];
   const LETTERS = "ABCDEFGHIJLMNOPQRSTUVZ";
   const STOP_MS = 60000;
@@ -42,13 +42,26 @@ const Bac = (function () {
       .trim();
   }
 
+  function stem(text) {
+    return fold(text).replace(/^(le|la|les|un|une|des|de|l|d) /, "");
+  }
+
   function wordKey(text) {
-    let value = fold(text);
-    value = value.replace(/^(le|la|les|un|une|des|de|l|d) /, "");
+    let value = stem(text);
     if (value.length > 3 && value.slice(-3) === "aux") value = value.slice(0, -3) + "al";
     else if (value.length > 1 && value.slice(-1) === "x") value = value.slice(0, -1);
     else if (value.length > 1 && value.slice(-1) === "s" && value.slice(-2) !== "ss") value = value.slice(0, -1);
     return value;
+  }
+
+  function startsWithLetter(text, letter) {
+    const value = stem(text);
+    const expected = fold(letter).charAt(0);
+    return Boolean(value && expected && value.charAt(0) === expected);
+  }
+
+  function voteKey(cat, text) {
+    return cat + ":" + wordKey(text);
   }
 
   function readRow(list) {
@@ -60,6 +73,10 @@ const Bac = (function () {
 
   function filled(row) {
     return readRow(row).every((word) => word !== "");
+  }
+
+  function readyToStop(row, letter) {
+    return readRow(row).every((word) => word !== "" && startsWithLetter(word, letter));
   }
 
   function pickLetter(used) {
@@ -147,7 +164,9 @@ const Bac = (function () {
   function stop(state, seat, answers, now) {
     const error = saveAnswers(state, seat, answers);
     if (error) return error;
-    if (!filled(state.answers[seat])) return "Remplis toutes les catégories pour crier stop.";
+    if (!readyToStop(state.answers[seat], state.letter)) {
+      return "Remplis chaque case par un mot qui commence par la lettre pour crier stop.";
+    }
     state.submitted[seat] = true;
     const at = now || Date.now();
     if (!state.stopAt) state.stopAt = at + STOP_MS;
@@ -162,18 +181,26 @@ const Bac = (function () {
     return "";
   }
 
+  function sameWord(state, seat, cat, key) {
+    const text = clip((state.answers[seat] || [])[cat]);
+    return Boolean(text && startsWithLetter(text, state.letter) && wordKey(text) === key);
+  }
+
   function cleanBallot(state, seat, ballot) {
     const clean = {};
     const raw = ballot && typeof ballot === "object" ? ballot : {};
     Object.keys(raw).forEach((key) => {
-      const parts = String(key).split(":");
-      const other = Number(parts[0]);
-      const cat = Number(parts[1]);
-      if (other === seat) return;
-      if (!seatOk(state, other)) return;
-      if (!Number.isInteger(cat) || cat < 0 || cat >= CAT_COUNT) return;
+      const rawKey = String(key);
+      const cut = rawKey.indexOf(":");
+      if (cut < 1) return;
+      const cat = Number(rawKey.slice(0, cut));
+      const word = rawKey.slice(cut + 1);
+      if (!Number.isInteger(cat) || cat < 0 || cat >= CAT_COUNT || !word) return;
       const mark = raw[key];
-      if (mark === "v" || mark === "x") clean[other + ":" + cat] = mark;
+      if (mark !== "v" && mark !== "x") return;
+      const others = state.names.some((_, other) => other !== seat && sameWord(state, other, cat, word));
+      if (!others) return;
+      clean[cat + ":" + word] = mark;
     });
     return clean;
   }
@@ -188,19 +215,31 @@ const Bac = (function () {
         const text = clip(state.answers[seat][cat]);
         if (!text) {
           accepted[seat] = false;
-          marks[seat][cat] = { text: "", points: 0, accepted: false, key: "" };
+          marks[seat][cat] = { text: "", points: 0, accepted: false, key: "", reason: "empty" };
+          continue;
+        }
+        const key = wordKey(text);
+        if (!startsWithLetter(text, state.letter)) {
+          accepted[seat] = false;
+          marks[seat][cat] = { text, points: 0, accepted: false, key, reason: "letter" };
           continue;
         }
         let yes = 0;
         let no = 0;
         for (let other = 0; other < count; other += 1) {
-          if (other === seat) continue;
-          const vote = (state.ballots[other] || {})[seat + ":" + cat];
+          if (sameWord(state, other, cat, key)) continue;
+          const vote = (state.ballots[other] || {})[cat + ":" + key];
           if (vote === "v") yes += 1;
           else if (vote === "x") no += 1;
         }
         accepted[seat] = !(no > yes);
-        marks[seat][cat] = { text, points: 0, accepted: accepted[seat], key: wordKey(text) };
+        marks[seat][cat] = {
+          text,
+          points: 0,
+          accepted: accepted[seat],
+          key,
+          reason: accepted[seat] ? "" : "votes"
+        };
       }
       const ok = [];
       for (let seat = 0; seat < count; seat += 1) {
@@ -275,7 +314,7 @@ const Bac = (function () {
 
   return {
     CATEGORIES, LETTERS, STOP_MS, CAT_COUNT,
-    fold, wordKey, clip, readRow, filled, pickLetter, createGame,
+    fold, stem, wordKey, startsWithLetter, voteKey, clip, readRow, filled, readyToStop, pickLetter, createGame,
     draft, submit, stop, tick, vote, nextRound, tally
   };
 })();
@@ -305,9 +344,9 @@ if (typeof document !== "undefined") {
     const online = Boolean(remote);
     return [
       ["Joueurs", String(players), "De 2 à 5 joueurs. En ligne, chacun écrit sur son téléphone."],
-      ["Manche", String(total), "Une lettre par manche, sans K, W, X ni Y. Le / dans une catégorie veut dire l'un ou l'autre."],
-      ["Points", "0 · 5 · 10 · 15", "Vide ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
-      ["Votes", "V, X ou abstention", "On ignore les abstentions. S'il y a plus de X que de V, la réponse tombe. À égalité, elle passe."],
+      ["Manche", String(total), "Une lettre par manche, sans K, W, X ni Y. Chaque mot doit commencer par cette lettre."],
+      ["Points", "0 · 5 · 10 · 15", "Vide, mauvaise lettre ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
+      ["Votes", "Un vote par mot", "Même mot, un seul vote. On ignore les abstentions. Plus de X que de V : le mot tombe. À égalité, il passe."],
       ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone, on se passe l'écran. En ligne, STOP laisse une minute aux autres."]
     ];
   }
@@ -384,11 +423,11 @@ if (typeof document !== "undefined") {
 
   function bacRules() {
     return [
-      ["Catégories", "Une colonne par ligne. Le / veut dire l'un ou l'autre : prénom garçon ou fille, fruit ou légume, film ou série…"],
-      ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout est rempli, laisse une minute aux autres."],
-      ["Mots", "On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
-      ["Votes", "V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas. S'il y a plus de refus que de validations, le mot tombe. À égalité, il passe."],
-      ["Points", "Vide ou refusé : 0. Deux joueurs ou plus avec le même mot : 5. Mot que personne d'autre n'a : 10. Seul à avoir une réponse valide dans la colonne : 15."]
+      ["Catégories", "Une case par ligne. Le détail sous le titre précise ce qui passe : prénom garçon ou fille, fruit ou légume, film ou série…"],
+      ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
+      ["Mots", "Chaque mot commence par la lettre, articles mis à part. On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
+      ["Votes", "Un vote par mot distinct. V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas. Plus de refus que de validations : le mot tombe. À égalité, il passe. Une mauvaise lettre est refusée sans vote."],
+      ["Points", "Vide, mauvaise lettre ou refusé : 0. Deux joueurs ou plus avec le même mot : 5. Mot que personne d'autre n'a : 10. Seul à avoir une réponse valide dans la colonne : 15."]
     ];
   }
 
@@ -403,7 +442,7 @@ if (typeof document !== "undefined") {
       {
         page: "play",
         title: "La lettre",
-        render: Arcade.pictured("Tous les mots de la manche commencent par cette lettre.", `<p class="coach-code">M</p>`),
+        render: Arcade.pictured("Tous les mots commencent par cette lettre. Les articles le, la, les ne comptent pas.", `<p class="coach-code">M</p>`),
         target: () => document.getElementById("letter")
       },
       {
@@ -416,7 +455,7 @@ if (typeof document !== "undefined") {
         page: "play",
         title: "STOP",
         render: Arcade.pictured(
-          "Si tout est rempli, STOP laisse une minute aux autres. Sur ce téléphone, on se passe l'écran : pas de STOP.",
+          "Si chaque mot commence par la lettre, STOP laisse une minute aux autres. Sur ce téléphone, on se passe l'écran : pas de STOP.",
           `<p class="coach-go">STOP</p>`
         ),
         target: () => {
@@ -429,7 +468,7 @@ if (typeof document !== "undefined") {
         page: "play",
         title: "Les votes",
         render: Arcade.pictured(
-          "Chaque proposition des autres : V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas.",
+          "Un vote par mot, même s'il est écrit plusieurs fois. V accepte, X refuse, Abs s'abstient. Une mauvaise lettre est déjà refusée.",
           `<div class="coach-pair"><div class="sample"><span class="coach-token">V</span><span>Valider</span></div><div class="sample"><span class="coach-token is-mark">X</span><span>Refuser</span></div><div class="sample"><span class="coach-token">Abs</span><span>Abstention</span></div></div>`
         ),
         target: () => document.getElementById("sheet")
@@ -438,7 +477,7 @@ if (typeof document !== "undefined") {
         page: "play",
         title: "Les points",
         render: Arcade.pictured(
-          "Vide ou refusé : 0. Mot partagé : 5. Unique : 10. Seul à avoir répondu dans la colonne : 15.",
+          "Vide, mauvaise lettre ou refusé : 0. Mot partagé : 5. Unique : 10. Seul à avoir répondu dans la colonne : 15.",
           `<div class="coach-scores"><div><span>Partagé</span><strong>5</strong></div><div><span>Unique</span><strong>10</strong></div><div><span>Seul</span><strong>15</strong></div></div>`
         ),
         target: () => document.getElementById("scores")
@@ -589,17 +628,39 @@ if (typeof document !== "undefined") {
 
   function paintScores(model) {
     const seat = currentSeat(model);
+    const showGain = model.phase === "show" || model.phase === "done";
     Arcade.paintSeats(document.getElementById("scores"), model.names.map((name, index) => ({
       name,
       score: Number(model.scores[index]) || 0,
+      gain: showGain ? Number(model.gained[index]) || 0 : 0,
       active: model.phase === "write" || model.phase === "vote" ? index === seat && !(model.phase === "write" ? model.submitted[index] : model.voted[index]) : false
     })));
   }
 
-  function voteValue(seat, cat) {
-    const key = seat + ":" + cat;
-    if (Object.prototype.hasOwnProperty.call(ballot, key)) return ballot[key];
+  function voteValue(cat, key) {
+    const token = cat + ":" + key;
+    if (Object.prototype.hasOwnProperty.call(ballot, token)) return ballot[token];
     return "";
+  }
+
+  function categoryHead(category) {
+    const title = document.createElement("span");
+    title.className = "bac-label";
+    title.append(document.createTextNode(category.label));
+    if (category.detail) {
+      const detail = document.createElement("span");
+      detail.className = "bac-detail";
+      detail.textContent = category.detail;
+      title.append(detail);
+    }
+    return title;
+  }
+
+  function markLetterInput(input, letter) {
+    const text = input.value.trim();
+    const bad = text !== "" && !Bac.startsWithLetter(text, letter);
+    input.classList.toggle("is-off", bad);
+    input.setAttribute("aria-invalid", bad ? "true" : "false");
   }
 
   function paintWrite(model) {
@@ -610,21 +671,52 @@ if (typeof document !== "undefined") {
     Bac.CATEGORIES.forEach((category, cat) => {
       const label = document.createElement("label");
       label.className = "bac-row";
-      const title = document.createElement("span");
-      title.className = "bac-label";
-      title.textContent = category.label;
       const input = document.createElement("input");
       input.type = "text";
       input.maxLength = 48;
       input.autocomplete = "off";
       input.spellcheck = true;
       input.dataset.cat = String(cat);
-      input.setAttribute("aria-label", category.label);
+      input.setAttribute("aria-label", category.detail ? category.label + ", " + category.detail : category.label);
       input.value = row[cat] || "";
       input.disabled = locked;
-      label.append(title, input);
+      markLetterInput(input, model.letter);
+      label.append(categoryHead(category), input);
       sheet.append(label);
     });
+  }
+
+  function voteGroups(model, cat) {
+    const groups = [];
+    const indexByKey = {};
+    model.names.forEach((name, seat) => {
+      const text = Bac.clip((model.answers[seat] || [])[cat]);
+      if (!text) {
+        if (indexByKey[""] != null) {
+          groups[indexByKey[""]].seats.push(seat);
+          groups[indexByKey[""]].names.push(name);
+          return;
+        }
+        indexByKey[""] = groups.length;
+        groups.push({ seats: [seat], names: [name], text: "", key: "", auto: "empty" });
+        return;
+      }
+      if (!Bac.startsWithLetter(text, model.letter)) {
+        groups.push({ seats: [seat], names: [name], text, key: Bac.wordKey(text), auto: "letter" });
+        return;
+      }
+      const key = Bac.wordKey(text);
+      if (indexByKey[key] != null) {
+        const group = groups[indexByKey[key]];
+        group.seats.push(seat);
+        group.names.push(name);
+        if (group.text !== text) group.text += " · " + text;
+        return;
+      }
+      indexByKey[key] = groups.length;
+      groups.push({ seats: [seat], names: [name], text, key, auto: "" });
+    });
+    return groups;
   }
 
   function paintVote(model) {
@@ -634,30 +726,33 @@ if (typeof document !== "undefined") {
     Bac.CATEGORIES.forEach((category, cat) => {
       const row = document.createElement("div");
       row.className = "bac-row";
-      const title = document.createElement("span");
-      title.className = "bac-label";
-      title.textContent = category.label;
       const list = document.createElement("ul");
       list.className = "bac-answers";
-      model.names.forEach((name, seat) => {
-        const text = Bac.clip((model.answers[seat] || [])[cat]);
+      voteGroups(model, cat).forEach((group) => {
         const item = document.createElement("li");
         const prop = document.createElement("div");
         prop.className = "bac-prop";
         const who = document.createElement("span");
         who.className = "bac-who";
-        who.textContent = seat === me ? "Toi" : name;
+        who.textContent = group.names.map((name, index) => group.seats[index] === me ? "Toi" : name).join(", ");
         const word = document.createElement("span");
         word.className = "bac-word";
-        word.textContent = text || "vide";
-        if (!text) word.classList.add("is-out");
+        word.textContent = group.text || "vide";
+        if (group.auto) word.classList.add("is-out");
         prop.append(who, word);
+        if (group.auto === "letter") {
+          const why = document.createElement("span");
+          why.className = "bac-why";
+          why.textContent = "Mauvaise lettre";
+          prop.append(why);
+        }
         item.append(prop);
-        if (text && seat !== me && !locked) {
+        const mine = group.seats.indexOf(me) >= 0;
+        if (!group.auto && !mine && !locked) {
           const votes = document.createElement("div");
           votes.className = "bac-vote";
           votes.setAttribute("role", "group");
-          votes.setAttribute("aria-label", "Vote sur " + text);
+          votes.setAttribute("aria-label", "Vote sur " + group.text);
           [
             { mark: "v", label: "Valider" },
             { mark: "x", label: "Refuser" },
@@ -666,20 +761,27 @@ if (typeof document !== "undefined") {
             const button = document.createElement("button");
             button.type = "button";
             button.dataset.vote = choice.mark;
-            button.dataset.seat = String(seat);
             button.dataset.cat = String(cat);
+            button.dataset.key = group.key;
             button.setAttribute("aria-label", choice.label);
             button.textContent = choice.mark === "v" ? "V" : (choice.mark === "x" ? "X" : "Abs");
-            if (voteValue(seat, cat) === choice.mark) button.classList.add("is-on");
+            if (voteValue(cat, group.key) === choice.mark) button.classList.add("is-on");
             votes.append(button);
           });
           item.append(votes);
         }
         list.append(item);
       });
-      row.append(title, list);
+      row.append(categoryHead(category), list);
       sheet.append(row);
     });
+  }
+
+  function rejectLabel(reason) {
+    if (reason === "letter") return "Mauvaise lettre";
+    if (reason === "votes") return "Refusé";
+    if (reason === "empty") return "Vide";
+    return "";
   }
 
   function paintShow(model) {
@@ -687,13 +789,10 @@ if (typeof document !== "undefined") {
     Bac.CATEGORIES.forEach((category, cat) => {
       const row = document.createElement("div");
       row.className = "bac-row";
-      const title = document.createElement("span");
-      title.className = "bac-label";
-      title.textContent = category.label;
       const list = document.createElement("ul");
       list.className = "bac-answers";
       model.names.forEach((name, seat) => {
-        const mark = ((model.marks || [])[seat] || [])[cat] || { text: "", points: 0, accepted: false };
+        const mark = ((model.marks || [])[seat] || [])[cat] || { text: "", points: 0, accepted: false, reason: "empty" };
         const item = document.createElement("li");
         const prop = document.createElement("div");
         prop.className = "bac-prop";
@@ -704,13 +803,19 @@ if (typeof document !== "undefined") {
         word.className = "bac-word" + (mark.accepted ? "" : " is-out");
         word.textContent = mark.text || "vide";
         prop.append(who, word);
+        if (!mark.accepted) {
+          const why = document.createElement("span");
+          why.className = "bac-why";
+          why.textContent = rejectLabel(mark.reason);
+          prop.append(why);
+        }
         const pts = document.createElement("span");
         pts.className = "bac-pts";
         pts.textContent = String(Number(mark.points) || 0);
         item.append(prop, pts);
         list.append(item);
       });
-      row.append(title, list);
+      row.append(categoryHead(category), list);
       sheet.append(row);
     });
   }
@@ -781,7 +886,7 @@ if (typeof document !== "undefined") {
     document.getElementById("letter").textContent = model.letter || "";
     document.getElementById("round-note").textContent = model.phase === "done"
       ? ranking(model)
-      : ("Manche " + model.round + " / " + model.rounds);
+      : ("Manche " + model.round + " / " + model.rounds + (model.used && model.used.length ? " · " + model.used.join(" ") : ""));
     paintScores(model);
     match.totals.paint(document.getElementById("round-totals"), model.names, model.scores, model.phase !== "done");
     const seat = currentSeat(model);
@@ -870,6 +975,7 @@ if (typeof document !== "undefined") {
     const row = liveAnswers(model);
     row[Number(input.dataset.cat)] = input.value;
     draft = { round: model.round, letter: model.letter, seat: currentSeat(model), row: Bac.readRow(row) };
+    markLetterInput(input, model.letter);
     if (local) local.answers[currentSeat(local)] = draft.row.slice();
     else queueDraft();
   });
@@ -879,7 +985,7 @@ if (typeof document !== "undefined") {
     if (!button) return;
     const model = local || (remote ? viewFromRemote(remote) : null);
     if (!model || model.phase !== "vote") return;
-    const key = button.dataset.seat + ":" + button.dataset.cat;
+    const key = button.dataset.cat + ":" + button.dataset.key;
     ballot[key] = button.dataset.vote;
     paintVote(model);
   });

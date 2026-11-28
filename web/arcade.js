@@ -317,6 +317,12 @@ const Arcade = (() => {
       pts.className = "pts";
       pts.textContent = String(scores[index]);
       item.append(seatNode, who, pts);
+      if (person.gain) {
+        const gain = document.createElement("span");
+        gain.className = "gain";
+        gain.textContent = (person.gain > 0 ? "+" : "") + person.gain;
+        item.append(gain);
+      }
       if (Number.isInteger(person.tiles)) {
         const left = document.createElement("span");
         left.className = "left";
@@ -671,7 +677,7 @@ const Arcade = (() => {
     { id: "mastermind", title: "Mastermind", href: "mastermind.html", text: "Devine le code de quatre couleurs." },
     { id: "mines", title: "Démineur", href: "mines.html", text: "Un carré, des mines cachées. Seul ou chacun son tour." },
     { id: "triomino", title: "Triomino", href: "triomino.html", text: "Des tuiles triangulaires à relier. De 2 à 5 joueurs." },
-    { id: "bac", title: "Petit Bac", href: "bac.html", text: "Une lettre, neuf catégories. À plusieurs, en ligne ou sur ce téléphone." },
+    { id: "bac", title: "Petit Bac", href: "bac.html", text: "Une lettre, neuf catégories. Les mots commencent par la lettre." },
     { id: "sudoku", title: "Sudoku", href: "sudoku.html", text: "La grille classique. Chiffres, lignes, colonnes et blocs." },
     { id: "chatdoku", title: "Chat Doku", href: "chatdoku.html", text: "Des chats à poser : pas la même ligne, colonne, couleur, ni tout contre." }
   ];

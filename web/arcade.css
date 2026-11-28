@@ -724,7 +724,8 @@ button[hidden] { display: none !important; }
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
-.tab .left {
+.tab .left,
+.tab .gain {
   display: block;
   margin-top: 1px;
   font-size: 11px;
@@ -733,11 +734,13 @@ button[hidden] { display: none !important; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tab .gain { font-weight: 700; font-variant-numeric: tabular-nums; }
 .tab.is-leader { box-shadow: inset 0 3px 0 var(--leader); }
 .tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .tab.is-active .seat,
 .tab.is-active .who,
-.tab.is-active .left { color: inherit; }
+.tab.is-active .left,
+.tab.is-active .gain { color: inherit; }
 .trio-stage { position: relative; width: max-content; max-width: 100%; margin: 0 auto; }
 .board-name {
   position: absolute;
@@ -860,10 +863,18 @@ button[hidden] { display: none !important; }
   background: var(--card);
 }
 .bac-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 13px;
   font-weight: 700;
   color: var(--muted);
   line-height: 1.35;
+}
+.bac-detail {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 .bac-row input {
   width: 100%;
@@ -879,6 +890,10 @@ button[hidden] { display: none !important; }
 }
 .bac-row input:disabled {
   opacity: 0.7;
+}
+.bac-row input.is-off {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
 }
 .bac-answers {
   display: flex;
@@ -914,6 +929,11 @@ button[hidden] { display: none !important; }
   text-decoration: line-through;
   color: var(--muted);
   font-weight: 600;
+}
+.bac-why {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
 }
 .bac-pts {
   font-variant-numeric: tabular-nums;
