@@ -1138,6 +1138,8 @@ button[hidden] { display: none !important; }
   text-align: center;
 }
 .doku-cell svg { width: 62%; height: 62%; display: block; }
+.doku-cell.is-mark { color: color-mix(in srgb, var(--ink) 58%, var(--muted)); }
+.doku-cell.is-mark svg { width: 42%; height: 42%; }
 .doku-cell[data-tone="0"] { background: color-mix(in srgb, #c44536 26%, var(--card)); }
 .doku-cell[data-tone="1"] { background: color-mix(in srgb, #2f8f5b 26%, var(--card)); }
 .doku-cell[data-tone="2"] { background: color-mix(in srgb, #2f6f9f 26%, var(--card)); }

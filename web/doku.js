@@ -1,6 +1,7 @@
 // Grilles solo : Sudoku et Chat Doku. Même salon Arcade, mêmes boutons, une seule logique de grille.
 const Doku = (() => {
   const CAT_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.2 9.1 4.6 4.8c-.3-.5.3-1.1.8-.8L9 6.6c.6-.3 1.3-.5 2-.6h2c.7.1 1.4.3 2 .6l3.6-2.6c.5-.3 1.1.3.8.8l-2.6 4.3c1.2 1.2 1.9 2.7 1.9 4.3 0 3.3-3 5.7-5.7 5.7h0c-2.7 0-5.7-2.4-5.7-5.7 0-1.6.7-3.1 1.9-4.3z"/><circle cx="9.4" cy="13" r="1.15" fill="var(--card)"/><circle cx="14.6" cy="13" r="1.15" fill="var(--card)"/></svg>`;
+  const CROSS_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M7 7l10 10M17 7 7 17"/></svg>`;
 
   function shuffle(list) {
     const next = list.slice();
@@ -55,6 +56,49 @@ const Doku = (() => {
 
   function emptyNotes(size) {
     return Array.from({ length: size * size }, () => []);
+  }
+
+  function emptyMarks(size) {
+    return Array(size * size).fill(0);
+  }
+
+  function readMarks(size, list) {
+    const marks = emptyMarks(size);
+    const src = Array.isArray(list) ? list : [];
+    for (let index = 0; index < marks.length && index < src.length; index += 1) {
+      marks[index] = Number(src[index]) ? 1 : 0;
+    }
+    return marks;
+  }
+
+  // Croix forcées par un chat déjà posé : sa ligne, sa colonne, sa couleur, les 8 cases collées. Rien d'autre.
+  function impliedMarks(puzzle) {
+    const size = puzzle && puzzle.size ? puzzle.size : 0;
+    const marks = emptyMarks(size);
+    if (!puzzle || puzzle.kind !== "chatdoku" || !size) return marks;
+    const colors = puzzle.colors || [];
+    (puzzle.values || []).forEach((value, index) => {
+      if (!value) return;
+      const row = Math.floor(index / size);
+      const col = index % size;
+      const tone = colors[index];
+      for (let next = 0; next < size * size; next += 1) {
+        if (next === index || puzzle.values[next]) continue;
+        const nextRow = Math.floor(next / size);
+        const nextCol = next % size;
+        const sameLine = nextRow === row || nextCol === col;
+        const sameTone = colors[next] === tone;
+        const close = Math.abs(nextRow - row) <= 1 && Math.abs(nextCol - col) <= 1;
+        if (sameLine || sameTone || close) marks[next] = 1;
+      }
+    });
+    return marks;
+  }
+
+  function cellMarked(puzzle, index, aid, implied) {
+    if (!puzzle || puzzle.values[index]) return false;
+    if (puzzle.marks && puzzle.marks[index]) return true;
+    return aid === "guide" && implied && implied[index];
   }
 
   function sudokuCan(size, values, index, value) {
@@ -158,7 +202,8 @@ const Doku = (() => {
       values: given.slice(),
       colors: null,
       solution: full,
-      notes: emptyNotes(size)
+      notes: emptyNotes(size),
+      marks: emptyMarks(size)
     };
   }
 
@@ -309,7 +354,8 @@ const Doku = (() => {
         values: given.slice(),
         colors,
         solution,
-        notes: emptyNotes(size)
+        notes: emptyNotes(size),
+        marks: emptyMarks(size)
       };
     }
     return chatMake(size, "easy");
@@ -406,7 +452,7 @@ const Doku = (() => {
     if (puzzle.kind === "sudoku") {
       return puzzle.values.every((value) => value > 0);
     }
-    const cats = puzzle.values.filter((value) => value).length;
+    const cats = puzzle.values.filter((value) => value === 1).length;
     return cats === puzzle.size;
   }
 
@@ -431,7 +477,8 @@ const Doku = (() => {
       values,
       colors: kind === "chatdoku" ? (view.colors || []).map((value) => Number(value) || 0) : null,
       solution: (view.solution || []).map((value) => Number(value) || 0),
-      notes: emptyNotes(size)
+      notes: emptyNotes(size),
+      marks: readMarks(size, view.marks)
     };
   }
 
@@ -462,6 +509,8 @@ const Doku = (() => {
     const info = kindInfo(kind);
     let size = info.defaultSize;
     let level = "easy";
+    let aid = "guide";
+    let tool = "cat";
     let pencil = false;
     let selected = -1;
     let local = null;
@@ -478,6 +527,12 @@ const Doku = (() => {
       return local || (remote ? fromView(kind, remote.view || {}) : null);
     }
 
+    function currentAid() {
+      if (kind !== "chatdoku") return "free";
+      if (remote && remote.config) return remote.config.aid === "free" ? "free" : "guide";
+      return aid === "free" ? "free" : "guide";
+    }
+
     function settingsRows() {
       const online = Boolean(remote);
       const puzzle = current();
@@ -487,6 +542,7 @@ const Doku = (() => {
           ? "Chiffres de 1 à " + boardSize + ", sans doublon sur la ligne, la colonne ni le bloc."
           : "Un chat par ligne, colonne et couleur. Jamais l'un contre l'autre, même en diagonal."],
         ["Niveau", levelLabel(puzzle && remote && remote.config ? remote.config.level : level), "Facile laisse plus d'indices. Difficile en retire davantage."],
+        ...(kind === "chatdoku" ? [["Croix", currentAid() === "free" ? "Libre" : "Guidé", "Guidé barre ligne, colonne, couleur et cases collées. Libre : tu poses les croix."]] : []),
         ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Solo. En ligne, le code sert à reprendre la même grille plus tard."]
       ];
     }
@@ -502,6 +558,7 @@ const Doku = (() => {
       return [
         ["Chats", "Pose un chat par ligne et par colonne. Deux chats ne peuvent pas se toucher, même par un coin."],
         ["Couleurs", "Chaque couleur n'accueille qu'un chat. La grille change à chaque partie, jusqu'à neuf couleurs."],
+        ["Croix", "Une croix note une case sans chat. En guidé, poser un chat barre tout de suite sa ligne, sa colonne, sa couleur et les cases collées — rien de plus."],
         ["Fin", "Quand tous les chats sont bien placés, la partie est gagnée. Nouvelle manche tire une nouvelle grille."]
       ];
     }
@@ -548,6 +605,15 @@ const Doku = (() => {
             `<div class="coach-doku is-cat">${CAT_SVG}<span></span><span></span><span></span>${CAT_SVG}<span></span><span></span><span></span>${CAT_SVG}</div>`
           ),
           target: () => document.getElementById("grid")
+        },
+        {
+          page: "play",
+          title: "Les croix",
+          render: Arcade.pictured(
+            "La croix note où tu es sûr qu'il n'y a pas de chat. En guidé, un chat barre tout de suite sa ligne, sa colonne, sa couleur et les cases collées.",
+            `<div class="coach-doku is-cat">${CAT_SVG}<span>${CROSS_SVG}</span><span>${CROSS_SVG}</span><span>${CROSS_SVG}</span><span></span><span></span><span></span><span></span><span></span></div>`
+          ),
+          target: () => document.getElementById("pad") || document.getElementById("grid")
         }
       ];
     }
@@ -574,7 +640,7 @@ const Doku = (() => {
       onLocal() { startLocal(); },
       onOnline(name) {
         const puzzle = make(kind, size, level);
-        net.create(name, Object.assign({ level }, payloadOf(puzzle))).catch((error) => {
+        net.create(name, Object.assign({ level, aid }, payloadOf(puzzle))).catch((error) => {
           document.getElementById("create-error").textContent = error.message;
         });
       },
@@ -591,7 +657,13 @@ const Doku = (() => {
           <button type="button" data-level="easy" class="is-on">Facile</button>
           <button type="button" data-level="medium">Moyen</button>
           <button type="button" data-level="hard">Difficile</button>
-        </div>`,
+        </div>${kind === "chatdoku" ? `
+        <p class="lead">Croix</p>
+        <div class="choice" id="aid" role="group" aria-label="Aide des croix">
+          <button type="button" data-aid="guide" class="is-on">Guidé</button>
+          <button type="button" data-aid="free">Libre</button>
+        </div>
+        <p class="hint">Guidé barre la ligne, la colonne, la couleur et les cases collées. Rien de plus. Libre : tu poses les croix toi-même.</p>` : ""}`,
       localHtml: `<p class="lead">Une grille, à toi seul. Pas de tour, pas d'adversaire.</p>`,
       onlineHtml: `<p class="lead">Toujours solo. Le code te permet de reprendre la même grille plus tard, sur ce téléphone ou un autre.</p>`
     });
@@ -609,15 +681,18 @@ const Doku = (() => {
       if (kind === "sudoku") {
         return pencil ? "Crayon : les petits chiffres ne remplissent pas la case." : "Choisis une case, puis un chiffre.";
       }
-      const left = puzzle.size - puzzle.values.filter(Boolean).length;
+      if (tool === "cross") return "Croix : les cases où tu es sûr qu'il n'y a pas de chat.";
+      const left = puzzle.size - puzzle.values.filter((value) => value === 1).length;
       if (left <= 0) return "Vérifie les chats en trop, ou les couleurs en double.";
       return left + (left > 1 ? " chats à placer." : " chat à placer.");
     }
 
     function paintPad(puzzle, over) {
-      if (kind !== "sudoku") {
-        pad.innerHTML = "";
-        pad.hidden = true;
+      if (kind === "chatdoku") {
+        pad.hidden = false;
+        pad.innerHTML = `<button type="button" data-tool="cat" class="${tool === "cat" ? "is-on" : ""}" aria-pressed="${tool === "cat" ? "true" : "false"}">Chat</button>
+          <button type="button" data-tool="cross" class="${tool === "cross" ? "is-on" : ""}" aria-pressed="${tool === "cross" ? "true" : "false"}">Croix</button>`;
+        pad.querySelectorAll("button").forEach((button) => { button.disabled = over; });
         return;
       }
       pad.hidden = false;
@@ -636,6 +711,7 @@ const Doku = (() => {
 
     function paintGrid(puzzle, over) {
       const bad = over ? new Set() : conflicts(puzzle);
+      const implied = kind === "chatdoku" && currentAid() === "guide" ? impliedMarks(puzzle) : emptyMarks(puzzle.size);
       grid.style.gridTemplateColumns = `repeat(${puzzle.size}, 1fr)`;
       grid.className = "doku-board" + (kind === "sudoku" ? " is-sudo" : " is-cat");
       grid.dataset.size = String(puzzle.size);
@@ -655,14 +731,22 @@ const Doku = (() => {
         }
         const tone = kind === "chatdoku" ? ` data-tone="${puzzle.colors[index]}"` : "";
         let inner = "";
+        let label = "Case " + (row + 1) + ", " + (col + 1);
         if (kind === "chatdoku") {
-          inner = puzzle.values[index] ? CAT_SVG : "";
+          if (puzzle.values[index]) {
+            inner = CAT_SVG;
+            label = "Chat en " + label.toLowerCase();
+          } else if (cellMarked(puzzle, index, currentAid(), implied)) {
+            inner = CROSS_SVG;
+            classes.push("is-mark");
+            label = "Croix en " + label.toLowerCase();
+          }
         } else if (puzzle.values[index]) {
           inner = String(puzzle.values[index]);
         } else if ((puzzle.notes[index] || []).length) {
           inner = `<small>${puzzle.notes[index].join(" ")}</small>`;
         }
-        html += `<button type="button" class="${classes.join(" ")}" data-i="${index}"${tone}${over || (kind === "chatdoku" && locked) ? " disabled" : ""} aria-label="Case ${row + 1}, ${col + 1}">${inner}</button>`;
+        html += `<button type="button" class="${classes.join(" ")}" data-i="${index}"${tone}${over || (kind === "chatdoku" && locked) ? " disabled" : ""} aria-label="${label}">${inner}</button>`;
       }
       grid.innerHTML = html;
     }
@@ -704,8 +788,10 @@ const Doku = (() => {
       shell.setOnline(false);
       selected = -1;
       pencil = false;
+      tool = "cat";
       lastStamp = "";
       local = make(kind, size, level);
+      if (!local.marks) local.marks = emptyMarks(local.size);
       local.stamp = String(Date.now());
       show("play");
       paintLocal();
@@ -715,7 +801,19 @@ const Doku = (() => {
       if (!local || solved(local)) return;
       if (local.given[index]) return;
       if (kind === "chatdoku") {
-        local.values[index] = local.values[index] ? 0 : 1;
+        if (tool === "cross") {
+          if (local.values[index]) {
+            local.values[index] = 0;
+            local.marks[index] = 1;
+          } else {
+            local.marks[index] = local.marks[index] ? 0 : 1;
+          }
+        } else if (local.values[index]) {
+          local.values[index] = 0;
+        } else {
+          local.values[index] = 1;
+          local.marks[index] = 0;
+        }
         paintLocal();
         return;
       }
@@ -743,6 +841,7 @@ const Doku = (() => {
       const index = holes[Math.floor(Math.random() * holes.length)];
       local.values[index] = local.solution[index];
       local.notes[index] = [];
+      if (local.marks) local.marks[index] = 0;
       selected = index;
       paintLocal();
     }
@@ -788,6 +887,9 @@ const Doku = (() => {
     match.bindChoice("levels", (button) => {
       level = button.dataset.level;
     });
+    match.bindChoice("aid", (button) => {
+      aid = button.dataset.aid === "free" ? "free" : "guide";
+    });
 
     grid.addEventListener("click", (event) => {
       const button = event.target.closest("[data-i]");
@@ -805,7 +907,10 @@ const Doku = (() => {
       if (kind === "chatdoku") {
         const puzzle = fromView(kind, remote.view || {});
         if (puzzle.given[index]) return;
-        net.act("place", { i: index, v: puzzle.values[index] ? 0 : 1 }).catch((error) => {
+        const payload = tool === "cross"
+          ? { i: index, mark: true }
+          : { i: index, v: puzzle.values[index] ? 0 : 1 };
+        net.act("place", payload).catch((error) => {
           status.textContent = error.message;
         });
         return;
@@ -815,6 +920,16 @@ const Doku = (() => {
     });
 
     pad.addEventListener("click", (event) => {
+      const toolBtn = event.target.closest("[data-tool]");
+      if (toolBtn) {
+        tool = toolBtn.dataset.tool === "cross" ? "cross" : "cat";
+        const puzzle = current();
+        if (puzzle) {
+          if (local) paintLocal();
+          else if (remote) paintRemote(remote);
+        }
+        return;
+      }
       const pencilBtn = event.target.closest("[data-pencil]");
       if (pencilBtn) {
         pencil = !pencil;
@@ -875,7 +990,7 @@ const Doku = (() => {
     if (Arcade.onlineOk()) net.resume();
   }
 
-  const api = { make, conflicts, solved, mount, payloadOf, kindInfo };
+  const api = { make, conflicts, solved, mount, payloadOf, kindInfo, impliedMarks };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   return api;
 })();
