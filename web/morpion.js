@@ -57,7 +57,7 @@ const match = Arcade.mountMatch({
   rules() {
     return [
       ["But", "Aligne trois de tes signes. X commence."],
-      ["Manche", "+1 relance une partie avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
+      ["Manche", "À la fin, Nouvelle manche relance avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
     ];
   },
   guide: morpionSteps,
@@ -274,6 +274,5 @@ document.getElementById("again").onclick = () => {
   if (remote) net.act("again", {}).catch((error) => { status.textContent = error.message; });
   else if (local) startLocal();
 };
-document.getElementById("leave").onclick = leaveTable;
 paintCareer();
 if (Arcade.onlineOk()) net.resume();

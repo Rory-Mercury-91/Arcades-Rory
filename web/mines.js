@@ -154,7 +154,7 @@ const match = Arcade.mountMatch({
     return [
       ["Cases", "Le chiffre compte les mines autour. Une mine élimine le joueur."],
       ["Marquer", "Ouvrir découvre une case et passe le tour. Marquer pose une croix, sans passer le tour."],
-      ["Manche", "+1 relance une partie avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
+      ["Manche", "À la fin, Nouvelle manche relance avec les mêmes joueurs. Les résultats restent dans Évolution, sur ce téléphone."]
     ];
   },
   guide: minesSteps,
@@ -454,7 +454,6 @@ document.getElementById("again").onclick = () => {
   if (remote) net.act("again", {}).catch((error) => { status.textContent = error.message; });
   else if (local) startLocal();
 };
-document.getElementById("leave").onclick = leaveTable;
 paintPlayers();
 paintSize();
 if (Arcade.onlineOk()) net.resume();

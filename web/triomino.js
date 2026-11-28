@@ -907,7 +907,7 @@ if (typeof document !== "undefined") {
     const done = model.phase === "done";
     Arcade.announceOnce("triomino", done, done ? podiumHtml(model) : "");
     const again = document.getElementById("end-again");
-    if (again) again.textContent = "Nouvelle partie";
+    if (again) again.textContent = "Nouvelle manche";
     if (!done) {
       wasDone = false;
       noted = false;
@@ -940,7 +940,7 @@ if (typeof document !== "undefined") {
       ["Pose", "Les chiffres qui se touchent sont les mêmes. Touche une case, tourne la tuile avec la flèche, puis Poser. Reprendre retire la tuile."],
       ["Points", "La tuile marque la somme de ses chiffres. Pont +40. Hexagone +50, double +60, triple +70."],
       ["Pioche", "Face cachée, 5 points, trois fois au plus dans le tour. Guidé impose la tuile dès qu'elle se pose. Libre la laisse dans la main : tu cherches toi-même, et tu repioches si tu ne peux pas. Au bout de trois sans poser, Passer retire 10 points de plus."],
-      ["Fin", "Poser sa dernière tuile donne 25 points plus la valeur des tuiles adverses. Si personne ne peut jouer, la plus petite main unique marque la différence. Le score général additionne les manches gardées sur ce téléphone. +1 en relance une avec les mêmes joueurs."]
+      ["Fin", "Poser sa dernière tuile donne 25 points plus la valeur des tuiles adverses. Si personne ne peut jouer, la plus petite main unique marque la différence. Le score général additionne les manches gardées sur ce téléphone. Nouvelle manche relance avec les mêmes joueurs."]
     ];
   }
 
@@ -1379,7 +1379,6 @@ if (typeof document !== "undefined") {
     if (remote) net.act("again", {}).catch((error) => { showStatus(error.message); });
     else if (local) startLocal();
   };
-  document.getElementById("leave").onclick = leaveTable;
   paintNames();
   shell.paintStats();
   if (Arcade.onlineOk()) net.resume();

@@ -543,19 +543,41 @@ button[hidden] { display: none !important; }
 
 .secret-row { margin: 0 0 12px; }
 .secret-row .lead { margin: 0 0 8px; }
-.mark-edit { display: flex; gap: 10px; justify-content: center; }
-.mark-edit button.mark-peg {
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  flex: 0 0 44px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-  background: var(--line);
-  padding: 0;
+#mark-box:not(.hidden) {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
 }
-.mark-peg.is-placed { background: #c44536; border-color: #c44536; }
-.mark-peg.is-present { background: #f7f4ee; border-color: #6f6256; }
+.mark-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(148px, auto);
+  align-items: center;
+  gap: 10px;
+}
+.mark-line > span { font-weight: 700; }
+@media (max-width: 420px) {
+  .mark-line {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .mark-line .stepper {
+    grid-column: 1 / -1;
+  }
+}
+#mark-preview {
+  display: flex;
+  justify-content: center;
+  margin: 4px auto 0;
+}
+#mark-preview .marks {
+  grid-template-columns: repeat(4, 18px);
+  gap: 8px;
+}
+#mark-preview .mark {
+  width: 18px;
+  height: 18px;
+}
 .mark {
   width: 14px;
   height: 14px;
@@ -625,6 +647,25 @@ button[hidden] { display: none !important; }
   align-items: center;
 }
 .stepper strong { text-align: center; font-size: 22px; }
+.stepper input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--input-ink);
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+.stepper input[type="number"]::-webkit-outer-spin-button,
+.stepper input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 
 .mine-board {
   display: grid;
@@ -724,7 +765,8 @@ button[hidden] { display: none !important; }
   font-weight: 750;
   font-variant-numeric: tabular-nums;
 }
-.tab .left {
+.tab .left,
+.tab .gain {
   display: block;
   margin-top: 1px;
   font-size: 11px;
@@ -733,11 +775,13 @@ button[hidden] { display: none !important; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tab .gain { font-weight: 700; font-variant-numeric: tabular-nums; }
 .tab.is-leader { box-shadow: inset 0 3px 0 var(--leader); }
 .tab.is-active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .tab.is-active .seat,
 .tab.is-active .who,
-.tab.is-active .left { color: inherit; }
+.tab.is-active .left,
+.tab.is-active .gain { color: inherit; }
 .trio-stage { position: relative; width: max-content; max-width: 100%; margin: 0 auto; }
 .board-name {
   position: absolute;
@@ -834,6 +878,63 @@ button[hidden] { display: none !important; }
   }
 }
 
+.hint {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bac-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.bac-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bac-cat.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+}
+
+.bac-cat input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.bac-cat-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bac-cat-add input {
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  text-align: left;
+  font-size: 16px;
+}
+
 .bac-letter {
   margin: 4px 0 8px;
   text-align: center;
@@ -842,6 +943,9 @@ button[hidden] { display: none !important; }
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 0.9;
+}
+.bac-letter.is-spin {
+  color: var(--accent);
 }
 .bac-letter[hidden] { display: none !important; }
 .bac-sheet {
@@ -860,25 +964,53 @@ button[hidden] { display: none !important; }
   background: var(--card);
 }
 .bac-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 13px;
   font-weight: 700;
   color: var(--muted);
   line-height: 1.35;
 }
+.bac-detail {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.bac-letter-vote {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
 .bac-row input {
   width: 100%;
   height: 44px;
   margin: 0;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, var(--line));
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--input-ink);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 10%, transparent);
   text-align: left;
   font-size: 18px;
 }
+.bac-row input::placeholder {
+  color: var(--placeholder);
+}
+.bac-row input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
 .bac-row input:disabled {
   opacity: 0.7;
+}
+.bac-row input.is-off {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .bac-answers {
   display: flex;
@@ -914,6 +1046,11 @@ button[hidden] { display: none !important; }
   text-decoration: line-through;
   color: var(--muted);
   font-weight: 600;
+}
+.bac-why {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
 }
 .bac-pts {
   font-variant-numeric: tabular-nums;
@@ -1001,6 +1138,8 @@ button[hidden] { display: none !important; }
   text-align: center;
 }
 .doku-cell svg { width: 62%; height: 62%; display: block; }
+.doku-cell.is-mark { color: color-mix(in srgb, var(--ink) 58%, var(--muted)); }
+.doku-cell.is-mark svg { width: 42%; height: 42%; }
 .doku-cell[data-tone="0"] { background: color-mix(in srgb, #c44536 26%, var(--card)); }
 .doku-cell[data-tone="1"] { background: color-mix(in srgb, #2f8f5b 26%, var(--card)); }
 .doku-cell[data-tone="2"] { background: color-mix(in srgb, #2f6f9f 26%, var(--card)); }

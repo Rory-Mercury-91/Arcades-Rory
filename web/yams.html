@@ -1718,7 +1718,7 @@
       <h2 id="podium-title">Fin de partie</h2>
       <div id="podium-body"></div>
       <p class="room-note" id="podium-error" hidden></p>
-      <button type="button" class="btn primary" id="podium-manche">Nouvelle partie</button>
+      <button type="button" class="btn primary" id="podium-manche">Nouvelle manche</button>
       <button type="button" class="btn text" id="podium-leave">Quitter</button>
     </div>
   </div>
@@ -1743,7 +1743,7 @@
     const BONUS_POINTS = 35;
     const ROLL_SPIN = 3000;
     const PLAYER_MAX = 5;
-    const MANCHE_MAX = 5;
+    const MANCHE_MAX = 30;
 
     const PIPS = {
       1: [0, 0, 0, 0, 1, 0, 0, 0, 0],
@@ -3238,7 +3238,7 @@
       const place = room.token ? "En ligne · " + room.code : "Sur ce téléphone";
       const rows = [
         ["Joueurs", String(room.token ? (room.playerCap || state.playerCount) : state.playerCount), "Nombre maximum de joueurs. La porte se ferme quand il est atteint, ou dès le lancement."],
-        ["Manches", String(state.mancheCount), "Grilles prévues. +1, à côté de la remise à zéro, ajoute une manche et garde les précédentes."],
+        ["Manches", String(state.mancheCount), "On enchaîne. À la fin, Nouvelle manche relance une grille et garde les précédentes."],
         ["Dés", playMode === "physical" ? "Physiques" : "Du téléphone", "Dés du téléphone : trois lancers communs. Dés physiques : chacun lance les siens."],
         ["Aide", state.hints ? "Oui" : "Non", "Propose une combinaison, ou de barrer une case quand rien n'est possible."],
         ["Table", place, "Sur ce téléphone : sans connexion. En ligne : les autres rejoignent avec le code."]
@@ -3377,7 +3377,7 @@
 
     async function addManche() {
       if (state.mancheCount >= MANCHE_MAX) {
-        room.error = "Cinq manches maximum.";
+        room.error = "Trente manches maximum.";
         render();
         return;
       }

@@ -317,6 +317,12 @@ const Arcade = (() => {
       pts.className = "pts";
       pts.textContent = String(scores[index]);
       item.append(seatNode, who, pts);
+      if (person.gain) {
+        const gain = document.createElement("span");
+        gain.className = "gain";
+        gain.textContent = (person.gain > 0 ? "+" : "") + person.gain;
+        item.append(gain);
+      }
       if (Number.isInteger(person.tiles)) {
         const left = document.createElement("span");
         left.className = "left";
@@ -368,6 +374,8 @@ const Arcade = (() => {
   const rulesIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9.4 9.3a2.7 2.7 0 1 1 3.4 2.6c-.7.3-1.2.8-1.2 1.6V14.2"/><circle cx="11.6" cy="17" r="0.9" fill="currentColor"/></svg>`;
   const statsIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4.5" height="8" rx="1.2" fill="currentColor"/><rect x="9.75" y="8" width="4.5" height="13" rx="1.2" fill="currentColor"/><rect x="16.5" y="3" width="4.5" height="18" rx="1.2" fill="currentColor"/></svg>`;
   const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="8.2" r="1.25" fill="currentColor"/><circle cx="15.8" cy="8.2" r="1.25" fill="currentColor"/><circle cx="8.2" cy="12" r="1.25" fill="currentColor"/><circle cx="15.8" cy="12" r="1.25" fill="currentColor"/><circle cx="8.2" cy="15.8" r="1.25" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.25" fill="currentColor"/></svg>`;
+
+  let leaveNow = null;
 
   function mountShell(options) {
     const tools = options.tools !== false;
@@ -446,6 +454,14 @@ const Arcade = (() => {
         <button type="button" class="btn primary" id="shell-reset-yes">Tout effacer</button>
         <button type="button" class="btn text" id="shell-reset-no">Annuler</button>
       </div>
+    </div>
+    <div class="dialog is-center" id="shell-leave-dialog" hidden>
+      <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="shell-leave-title">
+        <h2 id="shell-leave-title">Quitter la table</h2>
+        <p>La partie est en cours. Tu quittes vraiment ?</p>
+        <button type="button" class="btn primary" id="shell-leave-yes">Quitter</button>
+        <button type="button" class="btn text" id="shell-leave-no">Rester</button>
+      </div>
     </div>`);
 
     function paintLink(online, code) {
@@ -493,10 +509,42 @@ const Arcade = (() => {
       if (!play) paintStats();
     }
 
+    function closeLeaveDialog() {
+      const dialog = document.getElementById("shell-leave-dialog");
+      if (dialog) dialog.hidden = true;
+    }
+
+    function doLeave() {
+      closeLeaveDialog();
+      if (options.onLeave) options.onLeave();
+    }
+
+    function askLeave() {
+      const end = document.getElementById("end-dialog");
+      if (end && !end.hidden) {
+        doLeave();
+        return;
+      }
+      const dialog = document.getElementById("shell-leave-dialog");
+      if (!dialog) {
+        doLeave();
+        return;
+      }
+      dialog.hidden = false;
+      const stay = document.getElementById("shell-leave-no");
+      if (stay) stay.focus();
+    }
+
+    leaveNow = doLeave;
+
     if (backNode) {
       backNode.onclick = () => {
         if (!evolution.hidden) {
           showView("play");
+          return;
+        }
+        if (leaveNode && !leaveNode.hidden) {
+          askLeave();
           return;
         }
         leaveBack();
@@ -530,11 +578,19 @@ const Arcade = (() => {
       showView("play");
     };
     const leaveNode = document.getElementById("shell-leave");
-    if (leaveNode) {
-      leaveNode.onclick = () => {
-        if (options.onLeave) options.onLeave();
-      };
-    }
+    if (leaveNode) leaveNode.onclick = askLeave;
+    document.getElementById("shell-leave-no").onclick = closeLeaveDialog;
+    document.getElementById("shell-leave-yes").onclick = doLeave;
+    document.getElementById("shell-leave-dialog").addEventListener("click", (event) => {
+      if (event.target.id === "shell-leave-dialog") closeLeaveDialog();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const dialog = document.getElementById("shell-leave-dialog");
+      if (!dialog || dialog.hidden) return;
+      event.preventDefault();
+      closeLeaveDialog();
+    });
     function setLeave(on) {
       if (leaveNode) leaveNode.hidden = !on;
       const again = document.getElementById("add-manche");
@@ -620,7 +676,7 @@ const Arcade = (() => {
       <div class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="end-title">
         <h2 id="end-title">Fin de partie</h2>
         <div id="end-body"></div>
-        <button type="button" class="btn primary" id="end-again">Rejouer</button>
+        <button type="button" class="btn primary" id="end-again">Nouvelle manche</button>
         <button type="button" class="btn text" id="end-leave">Quitter</button>
       </div>
     </div>`);
@@ -631,8 +687,9 @@ const Arcade = (() => {
     };
     document.getElementById("end-leave").onclick = () => {
       dismissEnd();
-      const leave = document.getElementById("leave");
-      if (leave) leave.click();
+      if (typeof leaveNow === "function") leaveNow();
+      else if (document.getElementById("room-leave")) document.getElementById("room-leave").click();
+      else window.location.href = "index.html";
     };
   }
 
@@ -671,7 +728,7 @@ const Arcade = (() => {
     { id: "mastermind", title: "Mastermind", href: "mastermind.html", text: "Devine le code de quatre couleurs." },
     { id: "mines", title: "Démineur", href: "mines.html", text: "Un carré, des mines cachées. Seul ou chacun son tour." },
     { id: "triomino", title: "Triomino", href: "triomino.html", text: "Des tuiles triangulaires à relier. De 2 à 5 joueurs." },
-    { id: "bac", title: "Petit Bac", href: "bac.html", text: "Une lettre, neuf catégories. À plusieurs, en ligne ou sur ce téléphone." },
+    { id: "bac", title: "Petit Bac", href: "bac.html", text: "Tes catégories, une lettre tirée, puis on écrit et on vote." },
     { id: "sudoku", title: "Sudoku", href: "sudoku.html", text: "La grille classique. Chiffres, lignes, colonnes et blocs." },
     { id: "chatdoku", title: "Chat Doku", href: "chatdoku.html", text: "Des chats à poser : pas la même ligne, colonne, couleur, ni tout contre." }
   ];
@@ -1324,12 +1381,12 @@ const Arcade = (() => {
       "shell-back": back,
       "reset-top": "Remet la partie à zéro.",
       "shell-reset": "Remet la partie à zéro.",
-      "add-manche": "Ajoute une manche.",
+      "add-manche": "Lance une nouvelle manche.",
       "rules-open": "Affiche les règles.",
       "settings-open": "Affiche les paramètres de la partie.",
       "shell-settings-open": "Affiche les paramètres de la partie.",
       "room-leave": "Quitte la table.",
-      "shell-leave": "Quitte la table.",
+      "shell-leave": "Quitte la table, après confirmation.",
       "table-code": "Copie le code de la table."
     };
     if (captions[node.id]) return captions[node.id];

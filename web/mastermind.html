@@ -18,7 +18,7 @@
       <p class="status" id="status"></p>
       <button type="button" class="help-btn" id="hint-help" aria-expanded="false" aria-label="Lire les indices">?</button>
     </div>
-    <p class="legend" id="hint-legend" hidden>Pion rouge : bonne couleur et bien placée. Pion blanc : bonne couleur, mal placée. L'ordre de ces pions ne désigne pas une case. À deux, celui qui a posé le code place ces pions.</p>
+      <p class="legend" id="hint-legend" hidden>Pion rouge : bonne couleur et bien placée. Pion blanc : bonne couleur, mal placée. L'ordre de ces pions ne désigne pas une case. À deux, plus et moins règlent le nombre de pions.</p>
     <div id="secret-row" class="secret-row hidden">
       <p class="lead">Ton code</p>
       <div id="secret-pegs" class="pegs"></div>
@@ -27,15 +27,33 @@
     <div id="reveal" class="pegs"></div>
     <div id="mark-box" class="stack hidden">
       <p class="lead">Place les indices</p>
-      <div id="mark-pegs" class="mark-edit"></div>
+      <p class="hint">Rouge : bien placée. Blanc : bonne couleur, mal placée. L'ordre ne compte pas. Plus et moins règlent le nombre de pions.</p>
+      <div class="mark-line">
+        <i class="mark placed" aria-hidden="true"></i>
+        <span>Bien placées</span>
+        <div class="stepper">
+          <button type="button" id="mark-black-less" aria-label="Moins de pions rouges">−</button>
+          <strong id="mark-black-value">0</strong>
+          <button type="button" id="mark-black-more" aria-label="Plus de pions rouges">+</button>
+        </div>
+      </div>
+      <div class="mark-line">
+        <i class="mark present" aria-hidden="true"></i>
+        <span>Bonnes couleurs</span>
+        <div class="stepper">
+          <button type="button" id="mark-white-less" aria-label="Moins de pions blancs">−</button>
+          <strong id="mark-white-value">0</strong>
+          <button type="button" id="mark-white-more" aria-label="Plus de pions blancs">+</button>
+        </div>
+      </div>
+      <div id="mark-preview" aria-hidden="true"></div>
       <button type="button" class="primary" id="mark-send">Valider les indices</button>
     </div>
     <div class="row" id="draft"></div>
     <div class="row" id="palette"></div>
     <div class="stack" style="margin-top:12px">
       <button type="button" class="primary" id="send">Valider</button>
-      <button type="button" id="again">Rejouer</button>
-      <button type="button" class="ghost" id="leave" hidden>Quitter</button>
+      <button type="button" id="again">Nouvelle manche</button>
     </div>
   </section>
   </main>
