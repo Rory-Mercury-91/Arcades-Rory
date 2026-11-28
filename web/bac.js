@@ -804,11 +804,10 @@ if (typeof document !== "undefined") {
     }, 450);
   }
 
-  function markButtons(hidden, shown) {
+  function markButtons(shown) {
     ["spin-stop", "submit", "stop", "ballot", "next", "again"].forEach((id) => {
       document.getElementById(id).hidden = shown.indexOf(id) < 0;
     });
-    document.getElementById("leave").hidden = hidden;
   }
 
   function paintScores(model) {
@@ -1101,29 +1100,29 @@ if (typeof document !== "undefined") {
     const seat = currentSeat(model);
     const online = Boolean(remote);
     if (model.phase === "spin") {
-      markButtons(false, seat === model.spinner ? ["spin-stop"] : []);
+      markButtons(seat === model.spinner ? ["spin-stop"] : []);
       return;
     }
     if (model.phase === "letter") {
-      markButtons(false, []);
+      markButtons([]);
       return;
     }
     if (model.phase === "write") {
       const done = Boolean(model.submitted[seat]);
-      markButtons(false, done ? [] : (online ? ["submit", "stop"] : ["submit"]));
+      markButtons(done ? [] : (online ? ["submit", "stop"] : ["submit"]));
       document.getElementById("submit").disabled = done;
       document.getElementById("stop").disabled = done;
       return;
     }
     if (model.phase === "vote") {
-      markButtons(false, model.voted[seat] ? [] : ["ballot"]);
+      markButtons(model.voted[seat] ? [] : ["ballot"]);
       return;
     }
     if (model.phase === "show") {
-      markButtons(false, ["next"]);
+      markButtons(["next"]);
       return;
     }
-    markButtons(false, ["again"]);
+    markButtons(["again"]);
   }
 
   function render() {
@@ -1341,10 +1340,6 @@ if (typeof document !== "undefined") {
   document.getElementById("again").onclick = () => {
     if (remote) net.act("again", {}).catch((error) => { showStatus(error.message); });
     else if (local) startLocal();
-  };
-  document.getElementById("leave").onclick = () => {
-    if (Date.now() < lockUntil) return;
-    leaveTable();
   };
   document.getElementById("count-less").onclick = () => {
     count = Math.max(2, count - 1);

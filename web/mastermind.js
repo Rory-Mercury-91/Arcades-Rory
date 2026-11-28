@@ -526,7 +526,6 @@ document.getElementById("again").onclick = () => {
   if (remote) net.act("again", {}).catch((error) => { status.textContent = error.message; });
   else if (local) startLocal();
 };
-document.getElementById("leave").onclick = leaveTable;
 paintPalette();
 paintCareer();
 if (Arcade.onlineOk()) net.resume();

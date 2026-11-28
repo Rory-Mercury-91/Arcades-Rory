@@ -637,8 +637,9 @@ const Arcade = (() => {
     };
     document.getElementById("end-leave").onclick = () => {
       dismissEnd();
-      const leave = document.getElementById("leave");
+      const leave = document.getElementById("shell-leave") || document.getElementById("room-leave");
       if (leave) leave.click();
+      else window.location.href = "index.html";
     };
   }
 

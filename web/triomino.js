@@ -1379,7 +1379,6 @@ if (typeof document !== "undefined") {
     if (remote) net.act("again", {}).catch((error) => { showStatus(error.message); });
     else if (local) startLocal();
   };
-  document.getElementById("leave").onclick = leaveTable;
   paintNames();
   shell.paintStats();
   if (Arcade.onlineOk()) net.resume();

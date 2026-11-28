@@ -872,7 +872,6 @@ const Doku = (() => {
         net.act("again", payloadOf(puzzle)).catch((error) => { status.textContent = error.message; });
       }
     };
-    document.getElementById("leave").onclick = leaveTable;
     if (Arcade.onlineOk()) net.resume();
   }
 
