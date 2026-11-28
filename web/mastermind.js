@@ -1,6 +1,8 @@
 const COLORS = ["#2aa7b8", "#2f6f9f", "#2f8f5b", "#e2b33c", "#e07a2f", "#7a4ea3"];
 const LETTERS = ["C", "B", "V", "J", "O", "M"];
 const INK = ["#241c16", "#fffaf3", "#fffaf3", "#241c16", "#241c16", "#fffaf3"];
+const TRY_MIN = 4;
+const TRY_MAX = 99;
 
 function scoreGuess(secret, guess) {
   const left = secret.slice();
@@ -67,7 +69,7 @@ function mastermindSettings() {
   const limit = local ? local.tries : (online && remote.config ? remote.config.tries : tries);
   return [
     ["Partie", mode, "À deux, un joueur compose le code et pose les indices (rouge / blanc). L'autre devine. Contre l'ordinateur, les indices sont posés tout seuls."],
-    ["Essais", String(limit || tries), "Entre 4 et 12 propositions. Huit par défaut."],
+    ["Essais", String(limit || tries), "Entre 4 et 99 propositions. Huit par défaut."],
     ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone : sans connexion. En ligne : les autres rejoignent avec le code."]
   ];
 }
@@ -94,8 +96,9 @@ const match = Arcade.mountMatch({
   guide: mastermindSteps,
   onReset() { leaveTable(); },
   onLeave() { leaveTable(); },
-  onLocal() { startLocal(); },
+  onLocal() { setTries(document.getElementById("tries-value").value); startLocal(); },
   onOnline(name) {
+    setTries(document.getElementById("tries-value").value);
     net.create(name, {
       bot: false,
       role: match.chosen("role", "role") || "maker",
@@ -112,9 +115,10 @@ const match = Arcade.mountMatch({
   optionsHtml: `<p class="lead">Nombre d'essais</p>
     <div class="stepper">
       <button type="button" id="tries-less" aria-label="Moins d'essais">−</button>
-      <strong id="tries-value">8</strong>
+      <input id="tries-value" type="number" min="4" max="99" value="8" inputmode="numeric" aria-label="Nombre d'essais">
       <button type="button" id="tries-more" aria-label="Plus d'essais">+</button>
-    </div>`,
+    </div>
+    <p class="hint">De 4 à 99. Huit par défaut.</p>`,
   localHtml: `<div class="choice" id="rival">
       <button type="button" data-rival="bot" class="is-on">Contre l'ordinateur</button>
       <button type="button" data-rival="two">À deux</button>
@@ -514,14 +518,34 @@ document.getElementById("pass-ok").onclick = () => {
   resetDraft();
   renderLocal();
 };
-document.getElementById("tries-less").onclick = () => {
-  tries = Math.max(4, tries - 1);
-  document.getElementById("tries-value").textContent = String(tries);
-};
-document.getElementById("tries-more").onclick = () => {
-  tries = Math.min(12, tries + 1);
-  document.getElementById("tries-value").textContent = String(tries);
-};
+function clampTries(value) {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return 8;
+  return Math.max(TRY_MIN, Math.min(TRY_MAX, n));
+}
+
+function paintTries() {
+  document.getElementById("tries-value").value = String(tries);
+  document.getElementById("tries-less").disabled = tries <= TRY_MIN;
+  document.getElementById("tries-more").disabled = tries >= TRY_MAX;
+}
+
+function setTries(value) {
+  tries = clampTries(value);
+  paintTries();
+}
+
+document.getElementById("tries-less").onclick = () => setTries(tries - 1);
+document.getElementById("tries-more").onclick = () => setTries(tries + 1);
+document.getElementById("tries-value").addEventListener("change", (event) => setTries(event.target.value));
+document.getElementById("tries-value").addEventListener("blur", (event) => setTries(event.target.value));
+document.getElementById("tries-value").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  setTries(event.target.value);
+  event.target.blur();
+});
+paintTries();
 match.bindChoice("maker");
 match.bindChoice("role");
 document.getElementById("hint-help").onclick = () => {

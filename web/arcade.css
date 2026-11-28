@@ -647,6 +647,25 @@ button[hidden] { display: none !important; }
   align-items: center;
 }
 .stepper strong { text-align: center; font-size: 22px; }
+.stepper input[type="number"] {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--input-ink);
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  padding: 0;
+  -moz-appearance: textfield;
+}
+.stepper input[type="number"]::-webkit-outer-spin-button,
+.stepper input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 
 .mine-board {
   display: grid;
