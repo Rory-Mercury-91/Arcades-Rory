@@ -837,6 +837,63 @@ button[hidden] { display: none !important; }
   }
 }
 
+.hint {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bac-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.bac-cat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bac-cat.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+}
+
+.bac-cat input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.bac-cat-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.bac-cat-add input {
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  text-align: left;
+  font-size: 16px;
+}
+
 .bac-letter {
   margin: 4px 0 8px;
   text-align: center;
@@ -845,6 +902,9 @@ button[hidden] { display: none !important; }
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 0.9;
+}
+.bac-letter.is-spin {
+  color: var(--accent);
 }
 .bac-letter[hidden] { display: none !important; }
 .bac-sheet {
@@ -875,6 +935,13 @@ button[hidden] { display: none !important; }
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.bac-letter-vote {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
 }
 .bac-row input {
   width: 100%;

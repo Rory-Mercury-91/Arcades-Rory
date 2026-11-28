@@ -1,19 +1,28 @@
-// Petit Bac : une lettre, neuf colonnes, tout le monde écrit, puis on vote.
+// Petit Bac : catégories au choix, tirage de lettre, puis tout le monde écrit et vote.
 const Bac = (function () {
-  const CATEGORIES = [
-    { id: "prenom", label: "Prénom", detail: "Garçon ou fille" },
-    { id: "metier", label: "Métier", detail: "" },
-    { id: "objet", label: "Objet", detail: "Du quotidien" },
-    { id: "fruit", label: "Fruit ou légume", detail: "" },
-    { id: "fleur", label: "Fleur ou arbre", detail: "" },
-    { id: "animal", label: "Animal", detail: "Mammifère, oiseau, insecte, poisson, race de chien…" },
-    { id: "lieu", label: "Lieu", detail: "Pays, ville ou capitale" },
-    { id: "eau", label: "Mer ou fleuve", detail: "Océan, mer, fleuve ou rivière" },
-    { id: "titre", label: "Titre", detail: "Film, série, dessin animé ou émission" }
+  const CATALOG = [
+    { id: "prenom", label: "Prénom", detail: "Garçon ou fille", pick: true },
+    { id: "metier", label: "Métier", detail: "", pick: true },
+    { id: "objet", label: "Objet", detail: "Du quotidien", pick: true },
+    { id: "fruit", label: "Fruit ou légume", detail: "", pick: true },
+    { id: "fleur", label: "Fleur ou arbre", detail: "", pick: true },
+    { id: "animal", label: "Animal", detail: "Mammifère, oiseau, insecte ou poisson", pick: true },
+    { id: "lieu", label: "Lieu", detail: "Pays, ville ou capitale", pick: true },
+    { id: "eau", label: "Mer ou fleuve", detail: "Océan, mer, fleuve ou rivière", pick: true },
+    { id: "titre", label: "Titre", detail: "Film, série, dessin animé ou émission", pick: true },
+    { id: "celebrite", label: "Célébrité", detail: "", pick: false },
+    { id: "marque", label: "Marque", detail: "", pick: false },
+    { id: "sport", label: "Sport", detail: "", pick: false },
+    { id: "couleur", label: "Couleur", detail: "", pick: false },
+    { id: "plat", label: "Plat", detail: "Recette, dessert ou spécialité", pick: false },
+    { id: "perso", label: "Personnage", detail: "Livre, BD, jeu ou manga", pick: false },
+    { id: "vetement", label: "Vêtement", detail: "", pick: false }
   ];
   const LETTERS = "ABCDEFGHIJLMNOPQRSTUVZ";
   const STOP_MS = 60000;
-  const CAT_COUNT = CATEGORIES.length;
+  const MIN_CATS = 3;
+  const MAX_CATS = 12;
+  const CATEGORIES = CATALOG.filter((item) => item.pick);
 
   function blanks(count, fill) {
     const list = [];
@@ -21,8 +30,8 @@ const Bac = (function () {
     return list;
   }
 
-  function emptyRow() {
-    return blanks(CAT_COUNT, "");
+  function emptyRow(count) {
+    return blanks(Math.max(MIN_CATS, Number(count) || CATEGORIES.length), "");
   }
 
   function clip(text) {
@@ -64,54 +73,144 @@ const Bac = (function () {
     return cat + ":" + wordKey(text);
   }
 
-  function readRow(list) {
-    const row = emptyRow();
+  function normalizeCategories(list) {
+    const seen = {};
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach((item, index) => {
+      if (out.length >= MAX_CATS) return;
+      const raw = item && typeof item === "object" ? item : { label: item };
+      const label = clip(raw.label).slice(0, 32);
+      if (!label) return;
+      const key = fold(label);
+      if (seen[key]) return;
+      seen[key] = true;
+      const id = String(raw.id || ("cat-" + (index + 1))).replace(/[^a-z0-9-]/gi, "").slice(0, 24) || ("cat-" + (index + 1));
+      out.push({ id, label, detail: clip(raw.detail || "").slice(0, 64) });
+    });
+    if (out.length >= MIN_CATS) return out;
+    return CATEGORIES.map((item) => ({ id: item.id, label: item.label, detail: item.detail || "" }));
+  }
+
+  function catsOf(state) {
+    return normalizeCategories(state && state.categories);
+  }
+
+  function catCount(state) {
+    return catsOf(state).length;
+  }
+
+  function readRow(list, count) {
+    const size = Math.max(MIN_CATS, Number(count) || CATEGORIES.length);
+    const row = emptyRow(size);
     if (!Array.isArray(list)) return row;
-    for (let index = 0; index < CAT_COUNT; index += 1) row[index] = clip(list[index]);
+    for (let index = 0; index < size; index += 1) row[index] = clip(list[index]);
     return row;
   }
 
-  function filled(row) {
-    return readRow(row).every((word) => word !== "");
+  function filled(row, count) {
+    return readRow(row, count).every((word) => word !== "");
   }
 
-  function readyToStop(row, letter) {
-    return readRow(row).every((word) => word !== "" && startsWithLetter(word, letter));
+  function readyToStop(row, letter, count) {
+    return readRow(row, count).every((word) => word !== "" && startsWithLetter(word, letter));
+  }
+
+  function letterPool(used) {
+    const seen = Array.isArray(used) ? used : [];
+    const pool = LETTERS.split("").filter((letter) => seen.indexOf(letter) < 0);
+    return pool.length ? pool : LETTERS.split("");
   }
 
   function pickLetter(used) {
-    const seen = Array.isArray(used) ? used : [];
-    const pool = LETTERS.split("").filter((letter) => seen.indexOf(letter) < 0);
-    const source = pool.length ? pool : LETTERS.split("");
-    return source[Math.floor(Math.random() * source.length)];
+    const pool = letterPool(used);
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function openSpin(state, spinner) {
+    const count = state.names.length;
+    state.spinner = ((Number(spinner) || 0) % count + count) % count;
+    state.letter = "";
+    state.letterMarks = {};
+    state.letterVoted = blanks(count, false);
+    state.stopAt = null;
+    state.phase = "spin";
+    state.turn = state.spinner;
+    state.winner = null;
+  }
+
+  function halt(state, seat, letter) {
+    if (!state || state.phase !== "spin") return "Ce n'est plus le moment de tirer la lettre.";
+    if (!seatOk(state, seat) || seat !== state.spinner) return "C'est à un autre joueur de tirer la lettre.";
+    const token = String(letter || "").toUpperCase().charAt(0);
+    if (letterPool(state.used).indexOf(token) < 0) return "Cette lettre n'est pas dans le tirage.";
+    state.letter = token;
+    state.phase = "letter";
+    state.letterMarks = {};
+    state.letterVoted = state.names.map((_, index) => index === state.spinner);
+    state.turn = nextPending(state.letterVoted, state.spinner);
+    return "";
+  }
+
+  function letterVote(state, seat, mark) {
+    if (!state || state.phase !== "letter") return "Ce n'est plus le moment de valider la lettre.";
+    if (!seatOk(state, seat)) return "Joueur inconnu.";
+    if (seat === state.spinner) return "Tu as déjà tiré la lettre.";
+    if (state.letterVoted[seat]) return "Ton vote sur la lettre est déjà validé.";
+    const choice = mark === "n" || mark === "x" ? "n" : (mark === "y" || mark === "v" ? "y" : "");
+    if (!choice) return "Vote Oui ou Non.";
+    state.letterMarks[seat] = choice;
+    state.letterVoted[seat] = true;
+    state.turn = nextPending(state.letterVoted, seat);
+    if (!allTrue(state.letterVoted)) return "";
+    let yes = 0;
+    let no = 0;
+    state.names.forEach((_, index) => {
+      if (index === state.spinner) return;
+      if (state.letterMarks[index] === "y") yes += 1;
+      else if (state.letterMarks[index] === "n") no += 1;
+    });
+    if (no > yes) {
+      openSpin(state, state.spinner + 1);
+      return "";
+    }
+    state.used = state.used.concat(state.letter);
+    state.phase = "write";
+    state.turn = 0;
+    state.submitted = state.names.map(() => false);
+    return "";
   }
 
   function allTrue(list) {
     return (list || []).every(Boolean);
   }
 
-  function createGame(names, rounds) {
+  function createGame(names, rounds, categories) {
     const people = (names || []).map((name, index) => String(name || "").trim() || ("Joueur " + (index + 1)));
     const count = Math.max(2, Math.min(5, people.length || 2));
     while (people.length < count) people.push("Joueur " + (people.length + 1));
     const taken = people.slice(0, count);
-    const letter = pickLetter([]);
+    const cats = normalizeCategories(categories);
+    const spinner = Math.floor(Math.random() * count);
     return {
       names: taken,
+      categories: cats,
       scores: blanks(count, 0),
       gained: blanks(count, 0),
-      answers: blanks(count, emptyRow),
+      answers: blanks(count, function () { return emptyRow(cats.length); }),
       ballots: blanks(count, function () { return {}; }),
       submitted: blanks(count, false),
       voted: blanks(count, false),
-      marks: blanks(count, function () { return blanks(CAT_COUNT, null); }),
-      letter,
-      used: [letter],
+      marks: blanks(count, function () { return blanks(cats.length, null); }),
+      letter: "",
+      used: [],
+      spinner,
+      letterMarks: {},
+      letterVoted: blanks(count, false),
       round: 1,
       rounds: Math.max(3, Math.min(8, Number(rounds) || 5)),
       stopAt: null,
-      phase: "write",
-      turn: 0,
+      phase: "spin",
+      turn: spinner,
       winner: null
     };
   }
@@ -124,7 +223,7 @@ const Bac = (function () {
     if (!state || state.phase !== "write") return "Ce n'est plus le moment d'écrire.";
     if (!seatOk(state, seat)) return "Joueur inconnu.";
     if (state.submitted[seat]) return "Tes réponses sont déjà validées.";
-    state.answers[seat] = readRow(answers);
+    state.answers[seat] = readRow(answers, catCount(state));
     return "";
   }
 
@@ -164,7 +263,7 @@ const Bac = (function () {
   function stop(state, seat, answers, now) {
     const error = saveAnswers(state, seat, answers);
     if (error) return error;
-    if (!readyToStop(state.answers[seat], state.letter)) {
+    if (!readyToStop(state.answers[seat], state.letter, catCount(state))) {
       return "Remplis chaque case par un mot qui commence par la lettre pour crier stop.";
     }
     state.submitted[seat] = true;
@@ -195,7 +294,7 @@ const Bac = (function () {
       if (cut < 1) return;
       const cat = Number(rawKey.slice(0, cut));
       const word = rawKey.slice(cut + 1);
-      if (!Number.isInteger(cat) || cat < 0 || cat >= CAT_COUNT || !word) return;
+      if (!Number.isInteger(cat) || cat < 0 || cat >= catCount(state) || !word) return;
       const mark = raw[key];
       if (mark !== "v" && mark !== "x") return;
       const others = state.names.some((_, other) => other !== seat && sameWord(state, other, cat, word));
@@ -208,8 +307,9 @@ const Bac = (function () {
   function tally(state) {
     const count = state.names.length;
     const points = blanks(count, 0);
-    const marks = blanks(count, function () { return blanks(CAT_COUNT, null); });
-    for (let cat = 0; cat < CAT_COUNT; cat += 1) {
+    const size = catCount(state);
+    const marks = blanks(count, function () { return blanks(size, null); });
+    for (let cat = 0; cat < size; cat += 1) {
       const accepted = [];
       for (let seat = 0; seat < count; seat += 1) {
         const text = clip(state.answers[seat][cat]);
@@ -295,27 +395,23 @@ const Bac = (function () {
 
   function nextRound(state) {
     if (!state || state.phase !== "show") return "La manche n'est pas terminée.";
-    const letter = pickLetter(state.used);
-    state.letter = letter;
-    state.used = state.used.concat(letter);
+    const size = catCount(state);
     state.round += 1;
-    state.answers = state.names.map(emptyRow);
+    state.answers = state.names.map(function () { return emptyRow(size); });
     state.ballots = state.names.map(function () { return {}; });
     state.submitted = state.names.map(() => false);
     state.voted = state.names.map(() => false);
-    state.marks = state.names.map(function () { return blanks(CAT_COUNT, null); });
+    state.marks = state.names.map(function () { return blanks(size, null); });
     state.gained = state.names.map(() => 0);
-    state.stopAt = null;
-    state.phase = "write";
-    state.turn = 0;
-    state.winner = null;
+    openSpin(state, state.spinner + 1);
     return "";
   }
 
   return {
-    CATEGORIES, LETTERS, STOP_MS, CAT_COUNT,
-    fold, stem, wordKey, startsWithLetter, voteKey, clip, readRow, filled, readyToStop, pickLetter, createGame,
-    draft, submit, stop, tick, vote, nextRound, tally
+    CATALOG, CATEGORIES, LETTERS, STOP_MS, MIN_CATS, MAX_CATS,
+    fold, stem, wordKey, startsWithLetter, voteKey, clip, readRow, filled, readyToStop,
+    normalizeCategories, catCount, letterPool, pickLetter, createGame,
+    draft, submit, stop, tick, vote, nextRound, tally, halt, letterVote
   };
 })();
 
@@ -326,7 +422,12 @@ if (typeof document !== "undefined") {
   const status = document.getElementById("status");
   let count = 2;
   let rounds = 5;
+  let picked = Bac.CATALOG.filter((item) => item.pick).map((item) => ({ id: item.id, label: item.label, detail: item.detail || "" }));
+  let extras = [];
   let local = null;
+  let spinTimer = 0;
+  let spinIndex = 0;
+  let lockUntil = 0;
   let remote = null;
   let net = null;
   let draft = null;
@@ -344,7 +445,8 @@ if (typeof document !== "undefined") {
     const online = Boolean(remote);
     return [
       ["Joueurs", String(players), "De 2 à 5 joueurs. En ligne, chacun écrit sur son téléphone."],
-      ["Manche", String(total), "Une lettre par manche, sans K, W, X ni Y. Chaque mot doit commencer par cette lettre."],
+      ["Catégories", String((local && local.categories) ? local.categories.length : (remote && remote.config && remote.config.categories ? remote.config.categories.length : picked.length)), "On les choisit à la création. 3 à 12 cases, une liste plus une catégorie perso si besoin."],
+      ["Manche", String(total), "Un joueur arrête le défilement. Les autres votent Oui ou Non. Si Non l'emporte, on retire."],
       ["Points", "0 · 5 · 10 · 15", "Vide, mauvaise lettre ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
       ["Votes", "Un vote par mot", "Même mot, un seul vote. On ignore les abstentions. Plus de X que de V : le mot tombe. À égalité, il passe."],
       ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone, on se passe l'écran. En ligne, STOP laisse une minute aux autres."]
@@ -368,7 +470,7 @@ if (typeof document !== "undefined") {
     onLeave() { leaveTable(); },
     onLocal() { startLocal(); },
     onOnline(name) {
-      net.create(name, { humans: count, rounds }).catch((error) => {
+      net.create(name, { humans: count, rounds, categories: chosenCategories() }).catch((error) => {
         document.getElementById("create-error").textContent = error.message;
       });
     },
@@ -387,13 +489,81 @@ if (typeof document !== "undefined") {
         <button type="button" id="rounds-less" aria-label="Moins de manches">−</button>
         <strong id="rounds-value">5</strong>
         <button type="button" id="rounds-more" aria-label="Plus de manches">+</button>
+      </div>
+      <p class="lead">Catégories</p>
+      <p class="hint" id="cat-hint">Décoche ce que tu ne veux pas. 3 à 12 cases.</p>
+      <div id="cat-box" class="bac-cats"></div>
+      <div class="bac-cat-add">
+        <input id="cat-new" maxlength="32" autocomplete="off" placeholder="Autre catégorie">
+        <button type="button" id="cat-add">Ajouter</button>
       </div>`,
     localHtml: `<div id="name-box" class="stack"></div>`,
-    onlineHtml: `<p class="lead">Chacun écrit sur son téléphone. Une lettre, neuf catégories, puis on vote.</p>`
+    onlineHtml: `<p class="lead">Chacun écrit sur son téléphone. Les catégories sont celles de la table. Un joueur arrête la lettre, les autres disent Oui ou Non.</p>`
   });
 
   const shell = match.shell;
   const show = match.show;
+
+  function chosenCategories() {
+    return Bac.normalizeCategories(picked.concat(extras));
+  }
+
+  function paintCats() {
+    const box = document.getElementById("cat-box");
+    if (!box) return;
+    box.replaceChildren();
+    const selected = chosenCategories();
+    const selectedIds = {};
+    selected.forEach((item) => { selectedIds[item.id] = true; });
+    Bac.CATALOG.forEach((item) => {
+      const label = document.createElement("label");
+      label.className = "bac-cat" + (selectedIds[item.id] ? " is-on" : "");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = Boolean(selectedIds[item.id]);
+      input.dataset.cat = item.id;
+      input.setAttribute("aria-label", item.label);
+      input.onchange = () => {
+        if (input.checked) {
+          if (!picked.some((cat) => cat.id === item.id)) {
+            picked.push({ id: item.id, label: item.label, detail: item.detail || "" });
+          }
+        } else {
+          picked = picked.filter((cat) => cat.id !== item.id);
+          extras = extras.filter((cat) => cat.id !== item.id);
+        }
+        if (chosenCategories().length < Bac.MIN_CATS) {
+          if (!picked.some((cat) => cat.id === item.id)) {
+            picked.push({ id: item.id, label: item.label, detail: item.detail || "" });
+          }
+          input.checked = true;
+        }
+        paintCats();
+      };
+      const text = document.createElement("span");
+      text.textContent = item.label;
+      label.append(input, text);
+      box.append(label);
+    });
+    extras.forEach((item) => {
+      const label = document.createElement("label");
+      label.className = "bac-cat is-on is-extra";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = true;
+      input.setAttribute("aria-label", "Retirer " + item.label);
+      input.onchange = () => {
+        extras = extras.filter((cat) => cat.id !== item.id);
+        paintCats();
+      };
+      const text = document.createElement("span");
+      text.textContent = item.label;
+      label.append(input, text);
+      box.append(label);
+    });
+    const hint = document.getElementById("cat-hint");
+    if (hint) hint.textContent = selected.length + " catégories · 3 à 12. Décoche ce que tu ne veux pas.";
+  }
 
   function paintNames() {
     const box = document.getElementById("name-box");
@@ -423,7 +593,8 @@ if (typeof document !== "undefined") {
 
   function bacRules() {
     return [
-      ["Catégories", "Une case par ligne. Le détail sous le titre précise ce qui passe : prénom garçon ou fille, fruit ou légume, film ou série…"],
+      ["Catégories", "On les choisit à la création, de 3 à 12. Décoche ce que tu ne veux pas, ou ajoute une catégorie perso."],
+      ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire."],
       ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
       ["Mots", "Chaque mot commence par la lettre, articles mis à part. On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
       ["Votes", "Un vote par mot distinct. V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas. Plus de refus que de validations : le mot tombe. À égalité, il passe. Une mauvaise lettre est refusée sans vote."],
@@ -435,14 +606,14 @@ if (typeof document !== "undefined") {
     return [
       ...Arcade.gateTour((mode) => match.setWhere(mode), {
         title: "Petit Bac",
-        text: "De 2 à 5 joueurs. Une lettre, neuf catégories. En ligne, chacun a sa feuille.",
+        text: "De 2 à 5 joueurs. Tu choisis les catégories. Un joueur arrête la lettre, les autres disent Oui ou Non.",
         target: () => document.getElementById("step-create")
       }, "En ligne, les autres rejoignent avec le code. L'invitation s'affiche après la création."),
       Object.assign(Arcade.chromeStep(), { page: "play" }),
       {
         page: "play",
         title: "La lettre",
-        render: Arcade.pictured("Tous les mots commencent par cette lettre. Les articles le, la, les ne comptent pas.", `<p class="coach-code">M</p>`),
+        render: Arcade.pictured("Les lettres défilent. Stop fige une lettre, puis les autres disent Oui ou Non. Tous les mots commencent par celle-ci.", `<p class="coach-code">M</p>`),
         target: () => document.getElementById("letter")
       },
       {
@@ -578,6 +749,19 @@ if (typeof document !== "undefined") {
     if (model.phase === "show") {
       return "Manche " + model.round + " · " + ranking(model);
     }
+    if (model.phase === "spin") {
+      const spinner = model.names[model.spinner] || "Un joueur";
+      if (local) return spinner + " arrête la lettre.";
+      if (seat === model.spinner) return "Les lettres défilent. Appuie sur Stop.";
+      return spinner + " tire la lettre.";
+    }
+    if (model.phase === "letter") {
+      const spinner = model.names[model.spinner] || "Un joueur";
+      if (seat === model.spinner) return "Lettre " + model.letter + ". Les autres votent.";
+      if (local) return who + " : la lettre " + model.letter + " convient-elle ?";
+      if (model.letterVoted && model.letterVoted[seat]) return "En attente des autres votes sur la lettre.";
+      return "Lettre " + model.letter + ". Elle convient ?";
+    }
     if (model.phase === "vote") {
       if (local) return who + " vote. V accepte, X refuse, Abs s'abstient.";
       if (model.voted[seat]) return "En attente des autres votes.";
@@ -598,8 +782,9 @@ if (typeof document !== "undefined") {
     if (draft && draft.round === model.round && draft.letter === model.letter && draft.seat === seat) {
       return draft.row.slice();
     }
-    if (local) return (model.answers[seat] || Bac.readRow([])).slice();
-    return Bac.readRow(model.mine || []);
+    const size = Bac.catCount(model);
+    if (local) return Bac.readRow(model.answers[seat] || [], size);
+    return Bac.readRow(model.mine || [], size);
   }
 
   function keepDraft(model) {
@@ -620,7 +805,7 @@ if (typeof document !== "undefined") {
   }
 
   function markButtons(hidden, shown) {
-    ["submit", "stop", "ballot", "next", "again"].forEach((id) => {
+    ["spin-stop", "submit", "stop", "ballot", "next", "again"].forEach((id) => {
       document.getElementById(id).hidden = shown.indexOf(id) < 0;
     });
     document.getElementById("leave").hidden = hidden;
@@ -633,7 +818,9 @@ if (typeof document !== "undefined") {
       name,
       score: Number(model.scores[index]) || 0,
       gain: showGain ? Number(model.gained[index]) || 0 : 0,
-      active: model.phase === "write" || model.phase === "vote" ? index === seat && !(model.phase === "write" ? model.submitted[index] : model.voted[index]) : false
+      active: model.phase === "spin" ? index === model.spinner
+        : model.phase === "letter" ? index === seat && !(model.letterVoted && model.letterVoted[index])
+        : model.phase === "write" || model.phase === "vote" ? index === seat && !(model.phase === "write" ? model.submitted[index] : model.voted[index]) : false
     })));
   }
 
@@ -641,6 +828,10 @@ if (typeof document !== "undefined") {
     const token = cat + ":" + key;
     if (Object.prototype.hasOwnProperty.call(ballot, token)) return ballot[token];
     return "";
+  }
+
+  function modelCats(model) {
+    return Bac.normalizeCategories(model && model.categories);
   }
 
   function categoryHead(category) {
@@ -668,7 +859,7 @@ if (typeof document !== "undefined") {
     const locked = Boolean(model.submitted[seat]);
     const row = liveAnswers(model);
     sheet.replaceChildren();
-    Bac.CATEGORIES.forEach((category, cat) => {
+    modelCats(model).forEach((category, cat) => {
       const label = document.createElement("label");
       label.className = "bac-row";
       const input = document.createElement("input");
@@ -723,7 +914,7 @@ if (typeof document !== "undefined") {
     const me = currentSeat(model);
     const locked = Boolean(model.voted[me]);
     sheet.replaceChildren();
-    Bac.CATEGORIES.forEach((category, cat) => {
+    modelCats(model).forEach((category, cat) => {
       const row = document.createElement("div");
       row.className = "bac-row";
       const list = document.createElement("ul");
@@ -786,7 +977,7 @@ if (typeof document !== "undefined") {
 
   function paintShow(model) {
     sheet.replaceChildren();
-    Bac.CATEGORIES.forEach((category, cat) => {
+    modelCats(model).forEach((category, cat) => {
       const row = document.createElement("div");
       row.className = "bac-row";
       const list = document.createElement("ul");
@@ -834,6 +1025,10 @@ if (typeof document !== "undefined") {
       marks: view.marks || [],
       letter: view.letter || "",
       used: view.used || [],
+      categories: view.categories || (state.config && state.config.categories) || [],
+      spinner: Number.isInteger(view.spinner) ? view.spinner : 0,
+      letterMarks: view.letterMarks || {},
+      letterVoted: view.letterVoted || [],
       round: Number(view.round) || 1,
       rounds: Number(view.rounds) || Number(state.config && state.config.rounds) || 5,
       stopAt: view.stopAt == null ? null : Number(view.stopAt),
@@ -857,9 +1052,62 @@ if (typeof document !== "undefined") {
     if (!Object.keys(ballot).length) ballot = Object.assign({}, mine);
   }
 
+  function paintSpin(model) {
+    const seat = currentSeat(model);
+    sheet.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "lead";
+    if (seat === model.spinner) {
+      note.textContent = "Les lettres défilent. Stop quand tu veux.";
+    } else {
+      note.textContent = (model.names[model.spinner] || "Un joueur") + " tire la lettre.";
+    }
+    sheet.append(note);
+  }
+
+  function paintLetter(model) {
+    const seat = currentSeat(model);
+    sheet.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "lead";
+    const canVote = seat !== model.spinner && !(model.letterVoted && model.letterVoted[seat]);
+    if (seat === model.spinner) {
+      note.textContent = "Les autres disent si la lettre convient.";
+    } else if (!canVote) {
+      note.textContent = "En attente des autres votes.";
+    } else {
+      note.textContent = "Cette lettre convient-elle pour la manche ?";
+    }
+    sheet.append(note);
+    if (canVote) {
+      const votes = document.createElement("div");
+      votes.className = "bac-letter-vote";
+      [
+        { mark: "y", label: "Oui", on: true },
+        { mark: "n", label: "Non", on: false }
+      ].forEach((choice) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.letter = choice.mark;
+        button.className = choice.on ? "primary" : "";
+        button.textContent = choice.label;
+        votes.append(button);
+      });
+      sheet.append(votes);
+    }
+  }
+
   function paintActions(model) {
     const seat = currentSeat(model);
     const online = Boolean(remote);
+    if (model.phase === "spin") {
+      markButtons(false, seat === model.spinner ? ["spin-stop"] : []);
+      return;
+    }
+    if (model.phase === "letter") {
+      markButtons(false, []);
+      return;
+    }
     if (model.phase === "write") {
       const done = Boolean(model.submitted[seat]);
       markButtons(false, done ? [] : (online ? ["submit", "stop"] : ["submit"]));
@@ -882,18 +1130,22 @@ if (typeof document !== "undefined") {
     const model = local || (remote ? viewFromRemote(remote) : null);
     if (!model) return;
     show("play");
-    document.getElementById("letter").hidden = !model.letter || model.phase === "done";
-    document.getElementById("letter").textContent = model.letter || "";
+    const spinning = model.phase === "spin" && currentSeat(model) === model.spinner;
+    document.getElementById("letter").hidden = model.phase === "done" || (model.phase === "spin" && !spinning);
+    if (!spinning) document.getElementById("letter").textContent = model.letter || "";
+    document.getElementById("letter").classList.toggle("is-spin", spinning);
     document.getElementById("round-note").textContent = model.phase === "done"
       ? ranking(model)
       : ("Manche " + model.round + " / " + model.rounds + (model.used && model.used.length ? " · " + model.used.join(" ") : ""));
     paintScores(model);
     match.totals.paint(document.getElementById("round-totals"), model.names, model.scores, model.phase !== "done");
     const seat = currentSeat(model);
-    const key = [model.phase, model.letter, model.round, seat, model.submitted && model.submitted.join(""), model.voted && model.voted.join(""), model.stopAt || ""].join("|");
+    const key = [model.phase, model.letter, model.round, seat, model.spinner, model.submitted && model.submitted.join(""), model.voted && model.voted.join(""), model.letterVoted && model.letterVoted.join(""), model.stopAt || ""].join("|");
     if (key !== sheetKey) {
       sheetKey = key;
-      if (model.phase === "write") paintWrite(model);
+      if (model.phase === "spin") paintSpin(model);
+      else if (model.phase === "letter") paintLetter(model);
+      else if (model.phase === "write") paintWrite(model);
       else if (model.phase === "vote") {
         syncBallot(model);
         paintVote(model);
@@ -902,7 +1154,27 @@ if (typeof document !== "undefined") {
     paintActions(model);
     showStatus(statusText(model));
     noteEnd(model);
-    if (model.phase === "write") Arcade.guideOn("bac-tutorial", bacSteps, "play");
+    if (model.phase === "spin" || model.phase === "write") Arcade.guideOn("bac-tutorial", bacSteps, "play");
+    if (spinning) {
+      if (!spinTimer) {
+        const pool = Bac.letterPool(model.used);
+        spinIndex = 0;
+        document.getElementById("letter").textContent = pool[0];
+        spinTimer = window.setInterval(() => {
+          const live = local || (remote ? viewFromRemote(remote) : null);
+          if (!live || live.phase !== "spin" || currentSeat(live) !== live.spinner) {
+            window.clearInterval(spinTimer);
+            spinTimer = 0;
+            return;
+          }
+          spinIndex = (spinIndex + 1) % pool.length;
+          document.getElementById("letter").textContent = pool[spinIndex];
+        }, 70);
+      }
+    } else if (spinTimer) {
+      window.clearInterval(spinTimer);
+      spinTimer = 0;
+    }
     if (model.phase === "write" && model.stopAt) {
       if (!clock) clock = window.setInterval(() => {
         const live = local || (remote ? viewFromRemote(remote) : null);
@@ -937,7 +1209,7 @@ if (typeof document !== "undefined") {
   }
 
   function startLocal() {
-    local = Bac.createGame(playerNames(), rounds);
+    local = Bac.createGame(playerNames(), rounds, chosenCategories());
     remote = null;
     draft = null;
     ballot = {};
@@ -974,13 +1246,18 @@ if (typeof document !== "undefined") {
     if (!model || model.phase !== "write") return;
     const row = liveAnswers(model);
     row[Number(input.dataset.cat)] = input.value;
-    draft = { round: model.round, letter: model.letter, seat: currentSeat(model), row: Bac.readRow(row) };
+    draft = { round: model.round, letter: model.letter, seat: currentSeat(model), row: Bac.readRow(row, Bac.catCount(model)) };
     markLetterInput(input, model.letter);
     if (local) local.answers[currentSeat(local)] = draft.row.slice();
     else queueDraft();
   });
 
   sheet.addEventListener("click", (event) => {
+    const letterBtn = event.target.closest("button[data-letter]");
+    if (letterBtn) {
+      sendLetter(letterBtn.dataset.letter);
+      return;
+    }
     const button = event.target.closest("button[data-vote]");
     if (!button) return;
     const model = local || (remote ? viewFromRemote(remote) : null);
@@ -1006,6 +1283,43 @@ if (typeof document !== "undefined") {
     net.act("vote", { ballot }).catch((error) => { showStatus(error.message); });
   }
 
+  function sendHalt() {
+    if (Date.now() < lockUntil) return;
+    const model = local || (remote ? viewFromRemote(remote) : null);
+    if (!model || model.phase !== "spin") return;
+    const letter = document.getElementById("letter").textContent || Bac.letterPool(model.used)[0];
+    if (local) {
+      const error = Bac.halt(local, currentSeat(local), letter);
+      if (error) {
+        showStatus(error);
+        return;
+      }
+      lockUntil = Date.now() + 450;
+      afterLocal();
+      return;
+    }
+    if (!remote) return;
+    lockUntil = Date.now() + 450;
+    net.act("halt", { letter }).catch((error) => { showStatus(error.message); });
+  }
+
+  function sendLetter(mark) {
+    if (Date.now() < lockUntil) return;
+    const model = local || (remote ? viewFromRemote(remote) : null);
+    if (!model || model.phase !== "letter") return;
+    if (local) {
+      const error = Bac.letterVote(local, currentSeat(local), mark);
+      if (error) {
+        showStatus(error);
+        return;
+      }
+      afterLocal();
+      return;
+    }
+    net.act("letter", { mark }).catch((error) => { showStatus(error.message); });
+  }
+
+  document.getElementById("spin-stop").onclick = sendHalt;
   document.getElementById("submit").onclick = () => sendWrite("submit");
   document.getElementById("stop").onclick = () => sendWrite("stop");
   document.getElementById("ballot").onclick = sendVote;
@@ -1028,7 +1342,10 @@ if (typeof document !== "undefined") {
     if (remote) net.act("again", {}).catch((error) => { showStatus(error.message); });
     else if (local) startLocal();
   };
-  document.getElementById("leave").onclick = leaveTable;
+  document.getElementById("leave").onclick = () => {
+    if (Date.now() < lockUntil) return;
+    leaveTable();
+  };
   document.getElementById("count-less").onclick = () => {
     count = Math.max(2, count - 1);
     document.getElementById("count-value").textContent = String(count);
@@ -1047,13 +1364,31 @@ if (typeof document !== "undefined") {
     rounds = Math.min(8, rounds + 1);
     document.getElementById("rounds-value").textContent = String(rounds);
   };
+  document.getElementById("cat-add").onclick = () => {
+    const input = document.getElementById("cat-new");
+    const label = Bac.clip(input.value).slice(0, 32);
+    input.value = "";
+    if (!label) return;
+    const cats = chosenCategories();
+    if (cats.length >= Bac.MAX_CATS) return;
+    if (cats.some((cat) => Bac.fold(cat.label) === Bac.fold(label))) return;
+    extras.push({ id: "custom-" + Date.now(), label, detail: "" });
+    paintCats();
+  };
+  document.getElementById("cat-new").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      document.getElementById("cat-add").click();
+    }
+  });
 
   function paintLobby(state) {
     const humans = state.config && state.config.humans ? Number(state.config.humans) : 2;
     const total = state.config && state.config.rounds ? Number(state.config.rounds) : 5;
     const ready = (state.names || []).length >= humans;
+    const cats = state.config && Array.isArray(state.config.categories) ? state.config.categories.length : 0;
     match.fillLobby(state, {
-      role: humans + " joueurs, " + total + " manches.",
+      role: humans + " joueurs, " + total + " manches" + (cats ? ", " + cats + " catégories." : "."),
       note: ready ? "Tout le monde est là." : "En attente des autres joueurs.",
       ready,
       host: state.you === 0
@@ -1076,11 +1411,16 @@ if (typeof document !== "undefined") {
     const model = viewFromRemote(state);
     if (model.phase !== "write") draft = null;
     if (model.phase !== "vote") ballot = {};
+    if (model.phase !== "spin" && spinTimer) {
+      window.clearInterval(spinTimer);
+      spinTimer = 0;
+    }
     else if (state.view && state.view.ballot) ballot = Object.assign({}, state.view.ballot, ballot);
     render();
   }, match.noteError);
 
   paintNames();
+  paintCats();
   match.setWhere("online");
   shell.paintStats();
   if (Arcade.onlineOk()) net.resume();
