@@ -347,7 +347,7 @@ const Trio = (function () {
   function pass(state) {
     if (state.phase !== "play") return "La partie est terminée.";
     if (state.must) return "Tu dois d'abord poser la tuile piochée.";
-    if (state.draws < 3) return "Tu peux encore piocher.";
+    if (state.draws < 3 && state.pile.length > 0) return "Tu peux encore piocher.";
     const actor = state.turn;
     state.scores[actor] -= 10;
     state.last = { seat: actor, kind: "pass", gain: -25, bridge: false, hex: 0, bonus: 0 };
@@ -355,7 +355,44 @@ const Trio = (function () {
     return "";
   }
 
-  return { tiles: TILES, same, handValue, vertices, createGame, take, play, draw, pass, spots, around, placement, canPlay };
+  // Piocher au hasard, sans regarder les faces : comme un joueur humain.
+  function botDeal(state) {
+    const need = Number(state.need) || 0;
+    const pile = state.pile.length;
+    const indexes = [];
+    const used = {};
+    if (need < 1 || pile < need) return indexes;
+    while (indexes.length < need) {
+      const index = Math.floor(Math.random() * pile);
+      if (used[index]) continue;
+      used[index] = true;
+      indexes.push(index);
+    }
+    return indexes;
+  }
+
+  // Pose la tuile qui marque le plus, sinon pioche, sinon passe.
+  function botMove(state) {
+    const hand = state.hands[state.turn] || [];
+    const forced = state.must;
+    let best = null;
+    hand.forEach((tile, index) => {
+      if (forced && !same(tile, forced)) return;
+      const found = spots(state.placed, tile);
+      if (!found.length) return;
+      const spot = found[0];
+      if (!best || spot.points > best.points) {
+        best = { kind: "play", index, q: spot.q, r: spot.r, up: spot.up, rot: spot.rot, points: spot.points };
+      }
+    });
+    if (best) return best;
+    if (!forced && state.pile.length > 0 && state.draws < 3) {
+      return { kind: "draw", index: Math.floor(Math.random() * state.pile.length) };
+    }
+    return { kind: "pass" };
+  }
+
+  return { tiles: TILES, same, handValue, vertices, createGame, take, play, draw, pass, botDeal, botMove, spots, around, placement, canPlay };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = Trio;
@@ -367,6 +404,8 @@ if (typeof document !== "undefined") {
   const handRow = document.getElementById("hand");
   const status = document.getElementById("status");
   let count = 2;
+  let bots = 0;
+  let botTimer = 0;
   let local = null;
   let remote = null;
   let net = null;
@@ -388,12 +427,16 @@ if (typeof document !== "undefined") {
   let openingTimer = 0;
 
   function triominoSettings() {
-    const players = local ? local.names.length : (remote && remote.config && remote.config.humans ? Number(remote.config.humans) : count);
+    const players = local ? local.names.length : (remote && remote.config && remote.config.humans ? Number(remote.config.humans) : count + bots);
     const each = Number(players) === 2 ? 9 : 7;
     const online = Boolean(remote);
     const free = aidIsFree();
+    const botCount = local && local.bots ? Object.keys(local.bots).length : bots;
+    const who = botCount
+      ? players + " places · " + botCount + " ordinateur" + (botCount > 1 ? "s" : "")
+      : String(players);
     return [
-      ["Joueurs", String(players), "2 joueurs : 9 tuiles. De 3 à 5 joueurs : 7 tuiles."],
+      ["Joueurs", who, "2 places : 9 tuiles. De 3 à 5 : 7 tuiles. L'ordinateur joue tout seul, même avec d'autres joueurs."],
       ["Ouverture", each + " tuiles chacun", "Chacun choisit ses tuiles dans la pioche, face cachée, à tour de rôle. Puis chacun pioche une tuile de départ : la plus forte est posée au centre et désigne qui commence. Les autres retournent dans la pioche."],
       ["Cases", free ? "Libre" : "Guidé", "Guidé ne montre que les cases où la tuile peut marquer. Libre montre toutes les cases autour : tu tournes et tu vois si les chiffres collent."],
       ["Pioche", "Trois fois au plus", "Face cachée, 5 points. Guidé impose la tuile si elle se pose. Libre la laisse dans la main : tu la regardes, et tu repioches si tu ne peux pas la poser."],
@@ -403,6 +446,7 @@ if (typeof document !== "undefined") {
   }
 
   function leaveTable() {
+    window.clearTimeout(botTimer);
     closeOpening();
     openingKey = "";
     match.release(net, remote);
@@ -421,7 +465,7 @@ if (typeof document !== "undefined") {
     onLeave() { leaveTable(); },
     onLocal() { startLocal(); },
     onOnline(name) {
-      net.create(name, { humans: count, aid: chosenAid() }).catch((error) => {
+      net.create(name, { humans: Math.max(2, count), aid: chosenAid() }).catch((error) => {
         document.getElementById("create-error").textContent = error.message;
       });
     },
@@ -429,11 +473,27 @@ if (typeof document !== "undefined") {
       net.act("start", {}).catch((error) => { document.getElementById("lobby-note").textContent = error.message; });
     },
     currentRemote() { return remote; },
+    syncWhere(mode) {
+      const box = document.getElementById("bots-box");
+      if (box) box.classList.toggle("hidden", mode !== "local");
+      if (mode === "online" && count < 2) count = 2;
+      paintCounts();
+      paintNames();
+    },
     optionsHtml: `<p class="lead">Joueurs</p>
       <div class="stepper">
         <button type="button" id="count-less" aria-label="Moins de joueurs">−</button>
         <strong id="count-value">2</strong>
         <button type="button" id="count-more" aria-label="Plus de joueurs">+</button>
+      </div>
+      <div id="bots-box">
+        <p class="lead">Ordinateurs</p>
+        <div class="stepper">
+          <button type="button" id="bot-less" aria-label="Retirer un ordinateur">−</button>
+          <strong id="bot-value">0</strong>
+          <button type="button" id="bot-more" aria-label="Ajouter un ordinateur">+</button>
+        </div>
+        <p class="hint" id="bot-hint">Pour étoffer une table à deux, ajoute 1 ordinateur.</p>
       </div>
       <p class="lead">Cases</p>
       <div class="choice" id="aid" role="group" aria-label="Affichage des cases">
@@ -445,6 +505,26 @@ if (typeof document !== "undefined") {
 
   const shell = match.shell;
   const show = match.show;
+
+  function paintCounts() {
+    count = Math.max(1, Math.min(5, count));
+    const minBots = count === 1 ? 1 : 0;
+    bots = Math.max(minBots, Math.min(5 - count, bots));
+    const countNode = document.getElementById("count-value");
+    const botNode = document.getElementById("bot-value");
+    const hint = document.getElementById("bot-hint");
+    if (countNode) countNode.textContent = String(count);
+    if (botNode) botNode.textContent = String(bots);
+    if (hint) {
+      if (count === 1) hint.textContent = "Toi contre l'ordinateur. Ajoute des joueurs pour jouer à plusieurs.";
+      else if (bots === 0) hint.textContent = "Pour étoffer une table à deux, ajoute 1 ordinateur.";
+      else hint.textContent = count + " joueurs et " + bots + " ordinateur" + (bots > 1 ? "s" : "") + " · " + (count + bots) + " places.";
+    }
+  }
+
+  function isBot(seat) {
+    return Boolean(local && local.bots && local.bots[seat]);
+  }
 
   function paintNames() {
     const box = document.getElementById("name-box");
@@ -465,10 +545,15 @@ if (typeof document !== "undefined") {
   }
 
   function playerNames() {
-    const names = [Arcade.playerName() || "Joueur 1"];
+    const names = [Arcade.playerName() || (count === 1 ? "Toi" : "Joueur 1")];
     document.querySelectorAll("#name-box input").forEach((input, index) => {
       names.push(input.value.trim() || ("Joueur " + (index + 2)));
     });
+    while (names.length < count) names.push("Joueur " + (names.length + 1));
+    names.length = count;
+    for (let index = 0; index < bots; index += 1) {
+      names.push(bots === 1 ? "Ordi" : "Ordi " + (index + 1));
+    }
     return names;
   }
 
@@ -801,7 +886,8 @@ if (typeof document !== "undefined") {
     const canDraw = model.interactive && !model.must && model.draws < 3 && model.pile > 0;
     drawButton.hidden = !canDraw;
     const passButton = document.getElementById("pass-draw");
-    passButton.hidden = !aidIsFree() || !model.interactive || !!model.must || model.phase !== "play" || model.draws < 3;
+    const canPass = model.interactive && !model.must && model.phase === "play" && (model.draws >= 3 || model.pile < 1);
+    passButton.hidden = !canPass || (!aidIsFree() && model.pile > 0);
   }
 
   function render() {
@@ -834,7 +920,8 @@ if (typeof document !== "undefined") {
   }
 
   function localModel() {
-    const hand = local ? local.hands[local.turn].map((tile) => tile.slice()) : [];
+    const botTurn = isBot(local.turn);
+    const hand = local && !botTurn ? local.hands[local.turn].map((tile) => tile.slice()) : [];
     return {
       names: local.names,
       scores: local.scores,
@@ -850,8 +937,8 @@ if (typeof document !== "undefined") {
       phase: local.phase,
       last: local.last,
       winner: local.winner,
-      you: local.turn,
-      interactive: local.phase === "play" || local.phase === "deal"
+      you: botTurn ? -1 : local.turn,
+      interactive: !botTurn && (local.phase === "play" || local.phase === "deal")
     };
   }
 
@@ -939,7 +1026,7 @@ if (typeof document !== "undefined") {
       ["Donne", "Chacun pioche " + each + " tuiles, face cachée, à tour de rôle. Puis chacun choisit une tuile de départ. La plus forte est posée au centre et désigne qui commence. Les autres retournent dans la pioche."],
       ["Pose", "Les chiffres qui se touchent sont les mêmes. Touche une case, tourne la tuile avec la flèche, puis Poser. Reprendre retire la tuile."],
       ["Points", "La tuile marque la somme de ses chiffres. Pont +40. Hexagone +50, double +60, triple +70."],
-      ["Pioche", "Face cachée, 5 points, trois fois au plus dans le tour. Guidé impose la tuile dès qu'elle se pose. Libre la laisse dans la main : tu cherches toi-même, et tu repioches si tu ne peux pas. Au bout de trois sans poser, Passer retire 10 points de plus."],
+      ["Pioche", "Face cachée, 5 points, trois fois au plus dans le tour. Guidé impose la tuile dès qu'elle se pose. Libre la laisse dans la main : tu cherches toi-même, et tu repioches si tu ne peux pas. Au bout de trois sans poser, ou si la pioche est vide, Passer retire 10 points de plus."],
       ["Fin", "Poser sa dernière tuile donne 25 points plus la valeur des tuiles adverses. Si personne ne peut jouer, la plus petite main unique marque la différence. Le score général additionne les manches gardées sur ce téléphone. Nouvelle manche relance avec les mêmes joueurs."]
     ];
   }
@@ -956,7 +1043,7 @@ if (typeof document !== "undefined") {
     return [
       ...Arcade.gateTour((mode) => match.setWhere(mode), {
         title: "Triomino",
-        text: "De 2 à 5 joueurs. Guidé montre seulement les cases jouables, Libre les montre toutes.",
+        text: "De 2 à 5 places. Tu peux ajouter l'ordinateur, seul ou avec d'autres joueurs. Guidé montre seulement les cases jouables, Libre les montre toutes.",
         target: () => document.getElementById("step-create")
       }, "En ligne, les autres rejoignent avec le code. L'invitation s'affiche après la création."),
       Object.assign(Arcade.chromeStep(), { page: "deal" }),
@@ -1061,6 +1148,7 @@ if (typeof document !== "undefined") {
     if (!openingOpen) return;
     closeOpening();
     render();
+    scheduleBot();
   }
 
   function showOpening(model) {
@@ -1101,10 +1189,38 @@ if (typeof document !== "undefined") {
       chosen = null;
     }
     render();
+    scheduleBot();
+  }
+
+  function scheduleBot() {
+    window.clearTimeout(botTimer);
+    if (!local || local.phase === "done" || !isBot(local.turn) || openingOpen) return;
+    botTimer = window.setTimeout(playBot, local.phase === "deal" ? 280 : 650);
+  }
+
+  function playBot() {
+    if (!local || local.phase === "done" || !isBot(local.turn) || openingOpen) return;
+    let error = "";
+    if (local.phase === "deal") error = Trio.take(local, Trio.botDeal(local));
+    else {
+      const move = Trio.botMove(local);
+      if (!move) error = "L'ordinateur ne trouve pas de coup.";
+      else if (move.kind === "play") error = Trio.play(local, move.index, move.q, move.r, move.up, move.rot);
+      else if (move.kind === "draw") error = Trio.draw(local, move.index, !aidIsFree());
+      else error = Trio.pass(local);
+    }
+    if (error) {
+      showStatus(error);
+      return;
+    }
+    picked = null;
+    chosen = null;
+    afterLocal();
   }
 
   function startLocal() {
     Arcade.dismissEnd();
+    window.clearTimeout(botTimer);
     remote = null;
     shell.setOnline(false);
     wasDone = false;
@@ -1116,7 +1232,10 @@ if (typeof document !== "undefined") {
     dealKey = "";
     roundId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     local = Trio.createGame(playerNames());
+    local.bots = {};
+    for (let seat = count; seat < local.names.length; seat += 1) local.bots[seat] = true;
     render();
+    scheduleBot();
   }
 
   function paintDeal(model) {
@@ -1267,7 +1386,8 @@ if (typeof document !== "undefined") {
 
   function giveUp() {
     const model = local ? localModel() : remoteModel();
-    if (!model || !aidIsFree() || !model.interactive || model.draws < 3) return;
+    if (!model || !model.interactive || model.must || model.phase !== "play") return;
+    if (model.draws < 3 && model.pile > 0) return;
     if (local) {
       const error = Trio.pass(local);
       if (error) {
@@ -1366,19 +1486,30 @@ if (typeof document !== "undefined") {
   document.getElementById("pile-close").onclick = closePile;
   match.bindChoice("aid");
   document.getElementById("count-less").onclick = () => {
-    count = Math.max(2, count - 1);
-    document.getElementById("count-value").textContent = String(count);
+    count = Math.max(match.where === "online" ? 2 : 1, count - 1);
+    paintCounts();
     paintNames();
   };
   document.getElementById("count-more").onclick = () => {
     count = Math.min(5, count + 1);
-    document.getElementById("count-value").textContent = String(count);
+    paintCounts();
+    paintNames();
+  };
+  document.getElementById("bot-less").onclick = () => {
+    bots -= 1;
+    paintCounts();
+    paintNames();
+  };
+  document.getElementById("bot-more").onclick = () => {
+    bots += 1;
+    paintCounts();
     paintNames();
   };
   document.getElementById("again").onclick = () => {
     if (remote) net.act("again", {}).catch((error) => { showStatus(error.message); });
     else if (local) startLocal();
   };
+  paintCounts();
   paintNames();
   shell.paintStats();
   if (Arcade.onlineOk()) net.resume();

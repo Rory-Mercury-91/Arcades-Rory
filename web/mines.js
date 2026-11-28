@@ -90,6 +90,8 @@ function botIndex(state) {
 
 let size = 9;
 let players = 2;
+let bots = 0;
+let botTimer = 0;
 let tool = "open";
 let local = null;
 let remote = null;
@@ -100,25 +102,41 @@ const status = document.getElementById("status");
 function minesSettings() {
   const online = Boolean(remote);
   const boardSize = local ? local.size : (online && remote.config ? Number(remote.config.size) || size : size);
+  const botCount = local && local.bots ? Object.keys(local.bots).length : bots;
   const mode = local
-    ? (local.mode === "bot" ? "Contre l'ordinateur" : local.names.length + " joueurs")
+    ? (local.mode === "bot" ? "Contre l'ordinateur" : local.names.length + " joueurs" + (botCount ? " · " + botCount + " ordinateur" + (botCount > 1 ? "s" : "") : ""))
     : (online ? "En ligne" : "Pas encore lancée");
   return [
     ["Grille", boardSize + " × " + boardSize, mineTotal(boardSize) + " mines, placées au hasard au premier coup."],
-    ["Partie", mode, "Contre l'ordinateur, ou de 2 à 4 joueurs. Une mine élimine. Le dernier restant gagne."],
+    ["Partie", mode, "Contre l'ordinateur, ou de 2 à 4 places, avec des ordinateurs en plus. Une mine élimine. Le dernier restant gagne."],
     ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone : sans connexion. En ligne : les autres rejoignent avec le code, puis tu lances."]
   ];
 }
 
 function leaveTable() {
+  window.clearTimeout(botTimer);
   match.release(net, remote);
   remote = null;
   local = null;
 }
 
+function isBotSeat(seat) {
+  return Boolean(local && local.bots && local.bots[seat]);
+}
+
 function paintPlayers() {
+  players = Math.max(2, Math.min(4, players));
+  bots = Math.max(0, Math.min(4 - players, bots));
   document.getElementById("players-value").textContent = String(players);
   document.getElementById("online-players-value").textContent = String(players);
+  const botNode = document.getElementById("bots-value");
+  const hint = document.getElementById("bots-hint");
+  if (botNode) botNode.textContent = String(bots);
+  if (hint) {
+    hint.textContent = bots
+      ? players + " joueurs et " + bots + " ordinateur" + (bots > 1 ? "s" : "") + " · " + (players + bots) + " places."
+      : "Pour étoffer une table à deux, ajoute 1 ordinateur.";
+  }
 }
 
 function paintSize() {
@@ -193,6 +211,13 @@ const match = Arcade.mountMatch({
         <strong id="players-value">2</strong>
         <button type="button" id="players-more" aria-label="Ajouter un joueur">+</button>
       </div>
+      <p class="lead">Ordinateurs</p>
+      <div class="stepper">
+        <button type="button" id="bots-less" aria-label="Retirer un ordinateur">−</button>
+        <strong id="bots-value">0</strong>
+        <button type="button" id="bots-more" aria-label="Ajouter un ordinateur">+</button>
+      </div>
+      <p class="hint" id="bots-hint">Pour étoffer une table à deux, ajoute 1 ordinateur.</p>
     </div>
     <div id="name-box" class="stack"></div>`,
   onlineHtml: `<p class="lead">Joueurs</p>
@@ -234,7 +259,7 @@ function localText() {
   if (local.over === "win") return (local.names[local.winner] || "Quelqu'un") + " gagne.";
   if (local.over === "empty") return "Plus aucun joueur.";
   if (local.over === "clear") return "Grille découverte.";
-  const extra = local.mode === "bot" && local.turn === 1 ? " (ordinateur)" : "";
+  const extra = isBotSeat(local.turn) ? " (ordinateur)" : "";
   return "Au tour de " + local.names[local.turn] + extra + ".";
 }
 
@@ -268,21 +293,15 @@ function finishIfNeeded() {
 
 function toggleLocalFlag(index) {
   if (!local || local.over || local.revealed.has(index)) return;
-  if (local.mode === "bot" && local.turn !== 0) return;
+  if (isBotSeat(local.turn)) return;
   if (local.flags.has(index)) local.flags.delete(index);
   else local.flags.add(index);
   paintLocal();
 }
 
-function clickLocal(index) {
-  if (!local || local.over || local.revealed.has(index)) return;
-  if (local.mode === "bot" && local.turn !== 0) return;
-  if (tool === "flag") {
-    toggleLocalFlag(index);
-    return;
-  }
+function applyMineOpen(index) {
   const result = openCell(local, index);
-  if (result === "repeat") return;
+  if (result === "repeat") return false;
   if (result === "mine") {
     local.alive[local.turn] = false;
     finishIfNeeded();
@@ -291,22 +310,33 @@ function clickLocal(index) {
     finishIfNeeded();
     if (!local.over) local.turn = nextAlive(local);
   }
-  if (local.mode === "bot" && !local.over && local.turn === 1) {
+  return true;
+}
+
+function scheduleMineBot() {
+  window.clearTimeout(botTimer);
+  if (!local || local.over || !isBotSeat(local.turn)) return;
+  botTimer = window.setTimeout(() => {
     const choice = botIndex(local);
-    if (choice == null) local.turn = 0;
-    else {
-      const botResult = openCell(local, choice);
-      if (botResult === "mine") {
-        local.alive[1] = false;
-        local.over = "win";
-        local.winner = 0;
-      } else if (botResult !== "repeat") {
-        finishIfNeeded();
-        if (!local.over) local.turn = 0;
-      } else local.turn = 0;
-    }
+    if (choice == null) {
+      finishIfNeeded();
+      if (!local.over) local.turn = nextAlive(local);
+    } else applyMineOpen(choice);
+    paintLocal();
+    scheduleMineBot();
+  }, 420);
+}
+
+function clickLocal(index) {
+  if (!local || local.over || local.revealed.has(index)) return;
+  if (isBotSeat(local.turn)) return;
+  if (tool === "flag") {
+    toggleLocalFlag(index);
+    return;
   }
+  if (!applyMineOpen(index)) return;
   paintLocal();
+  scheduleMineBot();
 }
 
 function readNames() {
@@ -315,15 +345,25 @@ function readNames() {
 
 function startLocal() {
   Arcade.dismissEnd();
+  window.clearTimeout(botTimer);
   remote = null;
   shell.setOnline(false);
   const typed = readNames();
-  const mine = Arcade.playerName() || (match.rival === "bot" ? "Toi" : "Joueur 1");
-  const names = match.rival === "bot"
-    ? [mine, "Ordi"]
-    : [mine].concat(Array.from({ length: players - 1 }, (_, index) => typed[index] || "Joueur " + (index + 2)));
+  const versus = match.rival === "bot";
+  const humanCount = versus ? 1 : players;
+  const botCount = versus ? 1 : bots;
+  const mine = Arcade.playerName() || (versus ? "Toi" : "Joueur 1");
+  const names = [mine].concat(
+    Array.from({ length: humanCount - 1 }, (_, index) => typed[index] || "Joueur " + (index + 2))
+  );
+  for (let index = 0; index < botCount; index += 1) {
+    names.push(botCount === 1 ? "Ordi" : "Ordi " + (index + 1));
+  }
+  const botSeats = {};
+  for (let seat = humanCount; seat < names.length; seat += 1) botSeats[seat] = true;
   local = {
-    mode: match.rival === "bot" ? "bot" : "multi",
+    mode: versus ? "bot" : "multi",
+    bots: botSeats,
     size,
     mines: null,
     revealed: new Map(),
@@ -342,7 +382,7 @@ function minesSteps() {
   return [
     ...Arcade.gateTour((mode) => match.setWhere(mode), {
       title: "Démineur",
-      text: "Choisis la taille de la grille. Seul contre l'ordinateur, ou chacun son tour.",
+        text: "Choisis la taille de la grille. Seul contre l'ordinateur, ou chacun son tour, avec des ordinateurs en plus si tu veux.",
       target: () => document.getElementById("step-create")
     }, "En ligne, de 2 à 4 joueurs. L'invitation s'affiche après la création. Tu lances quand tout le monde est là."),
     Object.assign(Arcade.chromeStep(), { page: "play" }),
@@ -431,6 +471,11 @@ function shiftPlayers(delta) {
   paintNames();
 }
 
+function shiftBots(delta) {
+  bots += delta;
+  paintPlayers();
+}
+
 match.bindChoice("sizes", (button) => {
   size = Number(button.dataset.size);
   paintSize();
@@ -438,6 +483,8 @@ match.bindChoice("sizes", (button) => {
 match.bindChoice("tool", (button) => { tool = button.dataset.tool; });
 document.getElementById("players-less").onclick = () => shiftPlayers(-1);
 document.getElementById("players-more").onclick = () => shiftPlayers(1);
+document.getElementById("bots-less").onclick = () => shiftBots(-1);
+document.getElementById("bots-more").onclick = () => shiftBots(1);
 document.getElementById("online-players-less").onclick = () => shiftPlayers(-1);
 document.getElementById("online-players-more").onclick = () => shiftPlayers(1);
 grid.addEventListener("click", (event) => {
