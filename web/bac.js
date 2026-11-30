@@ -1,4 +1,5 @@
 // Petit Bac : catégories au choix, tirage de lettre, puis tout le monde écrit et vote.
+// Les catégories ajoutées à la main sont gardées pour tous les téléphones.
 const Bac = (function () {
   const CATALOG = [
     { id: "prenom", label: "Prénom", detail: "Garçon ou fille", pick: true },
@@ -450,8 +451,13 @@ if (typeof document !== "undefined") {
   const sheet = document.getElementById("sheet");
   const status = document.getElementById("status");
   let count = 2;
+  const SAVED_KEY = "arcade-bac-saved";
   let picked = Bac.CATALOG.filter((item) => item.pick).map((item) => ({ id: item.id, label: item.label, detail: item.detail || "" }));
   let extras = [];
+  let saved = [];
+  let savedStamp = 0;
+  let savingCat = false;
+  let catNote = "";
   let local = null;
   let spinTimer = 0;
   let spinIndex = 0;
@@ -473,7 +479,7 @@ if (typeof document !== "undefined") {
     const online = Boolean(remote);
     return [
       ["Joueurs", String(players), "De 2 à 5 joueurs. En ligne, chacun écrit sur son téléphone."],
-      ["Catégories", String((local && local.categories) ? local.categories.length : (remote && remote.config && remote.config.categories ? remote.config.categories.length : picked.length)), "On les choisit à la création. 3 à 12 cases, une liste plus une catégorie perso si besoin."],
+      ["Catégories", String((local && local.categories) ? local.categories.length : (remote && remote.config && remote.config.categories ? remote.config.categories.length : picked.length)), "On les choisit à la création, de 3 à 12. Une catégorie ajoutée est proposée sur tous les téléphones."],
       ["Manche", "À la suite", "Une lettre, une manche. À la fin, Nouvelle manche relance avec les mêmes joueurs. Le score général reste sur ce téléphone."],
       ["Points", "0 · 5 · 10 · 15", "Vide, mauvaise lettre ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
       ["Votes", "Un vote par mot", "Même mot, un seul vote. On ignore les abstentions. Plus de X que de V : le mot tombe. À égalité, il passe."],
@@ -513,7 +519,7 @@ if (typeof document !== "undefined") {
         <button type="button" id="count-more" aria-label="Plus de joueurs">+</button>
       </div>
       <p class="lead">Catégories</p>
-      <p class="hint" id="cat-hint">Décoche ce que tu ne veux pas. 3 à 12 cases.</p>
+      <p class="hint" id="cat-hint">Décoche ce que tu ne veux pas. 3 à 12 cases. Une catégorie ajoutée est proposée sur tous les téléphones.</p>
       <div id="cat-box" class="bac-cats"></div>
       <div class="bac-cat-add">
         <input id="cat-new" maxlength="32" autocomplete="off" placeholder="Autre catégorie">
@@ -530,6 +536,90 @@ if (typeof document !== "undefined") {
     return Bac.normalizeCategories(picked.concat(extras));
   }
 
+  function cleanSaved(list) {
+    const seen = {};
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach((item) => {
+      if (!item || typeof item !== "object") return;
+      const label = Bac.clip(item.label).slice(0, 32);
+      const key = Bac.fold(label);
+      if (!label || !key || seen[key]) return;
+      if (Bac.CATALOG.some((cat) => Bac.fold(cat.label) === key)) return;
+      const id = String(item.id || "").replace(/[^a-z0-9-]/gi, "").slice(0, 24);
+      if (!id) return;
+      seen[key] = true;
+      out.push({ id, label, detail: "" });
+    });
+    return out;
+  }
+
+  function readSavedCache() {
+    try {
+      return cleanSaved(JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"));
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function applySaved(list) {
+    if (!Array.isArray(list)) return;
+    saved = cleanSaved(list);
+    const known = {};
+    saved.forEach((item) => { known[Bac.fold(item.label)] = item; });
+    Bac.CATALOG.forEach((item) => { known[Bac.fold(item.label)] = item; });
+    extras = extras.filter((item) => {
+      const match = known[Bac.fold(item.label)];
+      if (!match) return true;
+      if (!picked.some((cat) => cat.id === match.id || Bac.fold(cat.label) === Bac.fold(match.label))) {
+        picked.push({ id: match.id, label: match.label, detail: match.detail || "" });
+      }
+      return false;
+    });
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch (error) { /* stockage refusé */ }
+  }
+
+  function listedCategories() {
+    const seen = {};
+    const list = [];
+    Bac.CATALOG.forEach((item) => {
+      seen[Bac.fold(item.label)] = true;
+      list.push({ id: item.id, label: item.label, detail: item.detail || "" });
+    });
+    saved.forEach((item) => {
+      const key = Bac.fold(item.label);
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      list.push(item);
+    });
+    return list;
+  }
+
+  function knownCategory(label) {
+    const key = Bac.fold(label);
+    const catalog = Bac.CATALOG.find((item) => Bac.fold(item.label) === key);
+    if (catalog) return { id: catalog.id, label: catalog.label, detail: catalog.detail || "" };
+    return saved.find((item) => Bac.fold(item.label) === key) || extras.find((item) => Bac.fold(item.label) === key) || null;
+  }
+
+  function selectListed(item) {
+    if (!item) return false;
+    if (picked.some((cat) => cat.id === item.id || Bac.fold(cat.label) === Bac.fold(item.label))) return true;
+    if (extras.some((cat) => cat.id === item.id || Bac.fold(cat.label) === Bac.fold(item.label))) return true;
+    if (chosenCategories().length >= Bac.MAX_CATS) return false;
+    picked.push({ id: item.id, label: item.label, detail: item.detail || "" });
+    return true;
+  }
+
+  function rememberLocalExtra(label) {
+    const key = Bac.fold(label);
+    const existing = extras.find((cat) => Bac.fold(cat.label) === key);
+    if (existing) return existing;
+    if (chosenCategories().length >= Bac.MAX_CATS) return null;
+    const item = { id: "custom-" + Date.now(), label, detail: "" };
+    extras.push(item);
+    return item;
+  }
+
   function paintCats() {
     const box = document.getElementById("cat-box");
     if (!box) return;
@@ -537,7 +627,7 @@ if (typeof document !== "undefined") {
     const selected = chosenCategories();
     const selectedIds = {};
     selected.forEach((item) => { selectedIds[item.id] = true; });
-    Bac.CATALOG.forEach((item) => {
+    listedCategories().forEach((item) => {
       const label = document.createElement("label");
       label.className = "bac-cat" + (selectedIds[item.id] ? " is-on" : "");
       const input = document.createElement("input");
@@ -546,6 +636,7 @@ if (typeof document !== "undefined") {
       input.dataset.cat = item.id;
       input.setAttribute("aria-label", item.label);
       input.onchange = () => {
+        catNote = "";
         if (input.checked) {
           if (!picked.some((cat) => cat.id === item.id)) {
             picked.push({ id: item.id, label: item.label, detail: item.detail || "" });
@@ -575,6 +666,7 @@ if (typeof document !== "undefined") {
       input.checked = true;
       input.setAttribute("aria-label", "Retirer " + item.label);
       input.onchange = () => {
+        catNote = "";
         extras = extras.filter((cat) => cat.id !== item.id);
         paintCats();
       };
@@ -584,7 +676,10 @@ if (typeof document !== "undefined") {
       box.append(label);
     });
     const hint = document.getElementById("cat-hint");
-    if (hint) hint.textContent = selected.length + " catégories · 3 à 12. Décoche ce que tu ne veux pas.";
+    if (hint) {
+      hint.textContent = selected.length + " catégories · 3 à 12. Une catégorie ajoutée est proposée sur tous les téléphones."
+        + (catNote ? " " + catNote : "");
+    }
   }
 
   function paintNames() {
@@ -615,7 +710,7 @@ if (typeof document !== "undefined") {
 
   function bacRules() {
     return [
-      ["Catégories", "On les choisit à la création, de 3 à 12. Décoche ce que tu ne veux pas, ou ajoute une catégorie perso."],
+      ["Catégories", "On les choisit à la création, de 3 à 12. Décoche ce que tu ne veux pas, ou ajoute une catégorie. Elle reste proposée sur tous les téléphones."],
       ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire. Les lettres déjà tirées, et les dernières de ce téléphone, reviennent plus tard. À la fin, Nouvelle manche relance une lettre avec les mêmes joueurs."],
       ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
       ["Mots", "Chaque mot commence par la lettre, articles mis à part. On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
@@ -1389,16 +1484,67 @@ if (typeof document !== "undefined") {
     document.getElementById("count-value").textContent = String(count);
     paintNames();
   };
-  document.getElementById("cat-add").onclick = () => {
+  async function addCategory() {
     const input = document.getElementById("cat-new");
+    const button = document.getElementById("cat-add");
     const label = Bac.clip(input.value).slice(0, 32);
     input.value = "";
-    if (!label) return;
-    const cats = chosenCategories();
-    if (cats.length >= Bac.MAX_CATS) return;
-    if (cats.some((cat) => Bac.fold(cat.label) === Bac.fold(label))) return;
-    extras.push({ id: "custom-" + Date.now(), label, detail: "" });
-    paintCats();
+    if (!label || savingCat) return;
+    const known = knownCategory(label);
+    if (known) {
+      catNote = selectListed(known) ? "" : "Douze catégories sont déjà cochées.";
+      paintCats();
+      return;
+    }
+    if (!Arcade.onlineOk()) {
+      const item = rememberLocalExtra(label);
+      catNote = item ? "Gardée sur ce téléphone seulement." : "Douze catégories sont déjà cochées.";
+      paintCats();
+      return;
+    }
+    savingCat = true;
+    if (button) button.disabled = true;
+    try {
+      const data = await Arcade.rpc("arcade_bac_cat_add", { p_label: label });
+      savedStamp += 1;
+      applySaved(data.categories);
+      const item = knownCategory(label);
+      const selected = item ? selectListed(item) : Boolean(rememberLocalExtra(label));
+      catNote = selected
+        ? "Enregistrée pour tous les téléphones."
+        : "Enregistrée pour tous les téléphones. Douze catégories sont déjà cochées.";
+    } catch (error) {
+      const message = String(error && error.message || "");
+      if (/pleine/i.test(message)) {
+        catNote = "La liste partagée est pleine.";
+      } else {
+        const item = rememberLocalExtra(label);
+        catNote = item
+          ? "Pas enregistrée pour les autres téléphones. Elle reste pour cette partie."
+          : "Douze catégories sont déjà cochées.";
+      }
+    } finally {
+      savingCat = false;
+      if (button) button.disabled = false;
+      paintCats();
+    }
+  }
+
+  async function loadSavedCats() {
+    if (!Arcade.onlineOk()) return;
+    const stamp = savedStamp;
+    try {
+      const data = await Arcade.rpc("arcade_bac_cats", {});
+      if (stamp !== savedStamp) return;
+      applySaved(data.categories);
+      paintCats();
+    } catch (error) {
+      if (stamp !== savedStamp) return;
+    }
+  }
+
+  document.getElementById("cat-add").onclick = () => {
+    addCategory();
   };
   document.getElementById("cat-new").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
@@ -1443,8 +1589,10 @@ if (typeof document !== "undefined") {
     render();
   }, match.noteError);
 
+  saved = readSavedCache();
   paintNames();
   paintCats();
+  loadSavedCats();
   match.setWhere("online");
   shell.paintStats();
   if (Arcade.onlineOk()) net.resume();

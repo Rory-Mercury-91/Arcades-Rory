@@ -90,12 +90,23 @@ a.back {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+.bar-more svg { transition: transform 0.15s ease; }
+.bar-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.bar-more-row > .link-mark {
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
 }
 .tool-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
 }

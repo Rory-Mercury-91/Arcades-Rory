@@ -372,6 +372,9 @@ const Arcade = (() => {
   const backIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 9h10.5a5.5 5.5 0 0 1 0 11H12"/></svg>`;
   const statsIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4.5" height="8" rx="1.2" fill="currentColor"/><rect x="9.75" y="8" width="4.5" height="13" rx="1.2" fill="currentColor"/><rect x="16.5" y="3" width="4.5" height="18" rx="1.2" fill="currentColor"/></svg>`;
   const playIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.2" cy="8.2" r="1.25" fill="currentColor"/><circle cx="15.8" cy="8.2" r="1.25" fill="currentColor"/><circle cx="8.2" cy="12" r="1.25" fill="currentColor"/><circle cx="15.8" cy="12" r="1.25" fill="currentColor"/><circle cx="8.2" cy="15.8" r="1.25" fill="currentColor"/><circle cx="15.8" cy="15.8" r="1.25" fill="currentColor"/></svg>`;
+  const hubIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/></svg>`;
+  const chevronIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>`;
+  const closeIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>`;
 
   let leaveNow = null;
 
@@ -390,20 +393,21 @@ const Arcade = (() => {
           <svg class="link-on" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 9.5c3.6-3 12.4-3 16 0M7.2 13c2.2-1.8 7.4-1.8 9.6 0M10 16.2c1.1-.8 2.9-.8 4 0"/><circle cx="12" cy="19" r="1.15" fill="currentColor"/></svg>
         </span>`;
     const common = tools ? `<div class="brand-common">
-        <a class="icon-btn" href="index.html" aria-label="Tous les jeux"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/></svg></a>
-        <button type="button" class="icon-btn is-active" id="shell-play" aria-pressed="true" aria-label="Jeu">${playIcon}</button>
-        <button type="button" class="icon-btn" id="shell-stats-tab" aria-pressed="false" aria-label="Évolution">${statsIcon}</button>
-        <button type="button" class="icon-btn" id="shell-menu-open" aria-label="Menu">${gearIcon}</button>
-        ${backButton}
+        <button type="button" class="icon-btn bar-more" id="shell-more" aria-expanded="false" aria-label="Autres boutons">${chevronIcon}</button>
+        <a class="icon-btn" href="index.html" aria-label="Tous les jeux">${hubIcon}</a>
+        <button type="button" class="icon-btn" id="shell-leave" aria-label="Quitter">${closeIcon}</button>
       </div>` : (options.hub ? "" : `<div class="brand-common">${backButton}</div>`);
-    const toolsRow = tools ? `<div class="game-tools" id="shell-tools" hidden>
+    const toolsRow = tools ? `<div class="game-tools bar-more-row" id="shell-more-row" hidden>
+        ${linkMark}
         <button type="button" class="table-code" id="table-code" hidden aria-label="Copier l'invitation"></button>
         <div class="tool-actions">
-          <button type="button" class="icon-btn" id="shell-leave" aria-label="Quitter la table"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg></button>
+          <button type="button" class="icon-btn is-active" id="shell-play" aria-pressed="true" aria-label="Jeu">${playIcon}</button>
+          <button type="button" class="icon-btn" id="shell-stats-tab" aria-pressed="false" aria-label="Évolution">${statsIcon}</button>
+          <button type="button" class="icon-btn" id="shell-menu-open" aria-label="Menu">${gearIcon}</button>
+          ${backButton}
         </div>
       </div>` : "";
     header.innerHTML = `<div class="brand-row">
-      ${tools ? linkMark : ""}
       <h1>${escapeHtml(options.title || "Jeu")}</h1>
       ${common || hubLinks}
     </div>${toolsRow}`;
@@ -549,13 +553,23 @@ const Arcade = (() => {
           showView("play");
           return;
         }
-        if (leaveNode && !leaveNode.hidden) {
+        if (leaveArmed) {
           askLeave();
           return;
         }
         leaveBack();
       };
     }
+
+    const moreRow = document.getElementById("shell-more-row");
+    const moreButton = document.getElementById("shell-more");
+    function setMore(open) {
+      if (!moreRow || !moreButton) return;
+      moreRow.hidden = !open;
+      moreButton.setAttribute("aria-expanded", open ? "true" : "false");
+      moreButton.classList.toggle("is-active", open);
+    }
+    if (moreButton) moreButton.onclick = () => setMore(moreRow.hidden);
 
     document.getElementById("shell-play").onclick = () => showView("play");
     document.getElementById("shell-stats-tab").onclick = () => showView("evolution");
@@ -608,7 +622,13 @@ const Arcade = (() => {
       showView("play");
     };
     const leaveNode = document.getElementById("shell-leave");
-    if (leaveNode) leaveNode.onclick = askLeave;
+    let leaveArmed = false;
+    if (leaveNode) {
+      leaveNode.onclick = () => {
+        if (leaveArmed) askLeave();
+        else leaveBack();
+      };
+    }
     document.getElementById("shell-leave-no").onclick = closeLeaveDialog;
     document.getElementById("shell-leave-yes").onclick = doLeave;
     document.getElementById("shell-leave-dialog").addEventListener("click", (event) => {
@@ -628,7 +648,7 @@ const Arcade = (() => {
       closeLeaveDialog();
     });
     function setLeave(on) {
-      if (leaveNode) leaveNode.hidden = !on;
+      leaveArmed = Boolean(on);
       const again = document.getElementById("add-manche");
       if (again) again.hidden = !on;
     }
@@ -688,9 +708,8 @@ const Arcade = (() => {
         if (button.dataset.code) button.textContent = button.dataset.code;
       }, 1400);
     };
-    function setPlaying(on) {
-      const row = document.getElementById("shell-tools");
-      if (row) row.hidden = !on;
+    function setPlaying() {
+      // La ligne des autres boutons s'ouvre avec le chevron.
     }
 
     paintLink(false);
@@ -999,6 +1018,9 @@ const Arcade = (() => {
           <button type="button" data-columns="3">3 par ligne</button>
           <button type="button" data-columns="4">4 par ligne</button>
         </div>
+        <p class="lead">Coffre</p>
+        <p class="status">Tes codes restent sur cet appareil, chiffrés. Sans le mot de passe, ils sont illisibles.</p>
+        <button type="button" id="open-coffre">Ouvrir le coffre</button>
         <p class="lead">Aide</p>
         <p class="status" id="guide-note">L'aide guidée reprend à l'accueil, puis dans la partie.</p>
         <button type="button" class="primary" id="guide-reset">Relancer l'aide</button>
@@ -1040,6 +1062,7 @@ const Arcade = (() => {
       if (window.Prefs) Prefs.setHandColumns(Number(button.dataset.columns));
       paint();
     });
+    document.getElementById("open-coffre").onclick = () => { window.location.href = "coffre.html"; };
     document.getElementById("guide-reset").onclick = () => {
       forgetGuides();
       document.getElementById("guide-note").textContent = "C'est fait. L'aide recommence à l'accueil.";
@@ -1424,8 +1447,10 @@ const Arcade = (() => {
       "settings-open": "Affiche les paramètres de la partie.",
       "shell-settings-open": "Affiche le menu : thème, règles, réglages.",
       "shell-menu-open": "Ouvre le menu : thème, règles et réglages, sans quitter la partie.",
-      "room-leave": "Quitte la table.",
-      "shell-leave": "Quitte la table, après confirmation.",
+      "shell-more": "Affiche les autres boutons.",
+      "bar-more": "Affiche les autres boutons.",
+      "room-leave": "Quitte le jeu ou la table.",
+      "shell-leave": "Quitte le jeu ou la table, après confirmation si la partie est lancée.",
       "table-code": "Copie le code de la table."
     };
     if (captions[node.id]) return captions[node.id];
@@ -1476,7 +1501,12 @@ const Arcade = (() => {
       title: "Les boutons",
       render: paintChromeCopy,
       target: chromeNodes,
-      prepare() { rememberFlag("arcade-chrome-tour"); }
+      prepare() {
+        rememberFlag("arcade-chrome-tour");
+        document.querySelectorAll(".bar-more").forEach((button) => {
+          if (button.getAttribute("aria-expanded") !== "true") button.click();
+        });
+      }
     };
   }
 

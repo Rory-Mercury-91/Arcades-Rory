@@ -290,12 +290,20 @@ function resetDraft() {
   picking = 0;
 }
 
+function foundLine(count, name) {
+  const n = Number(count) || 0;
+  const blows = n > 1 ? n + " coups" : "1 coup";
+  if (n < 1) return name ? name + " a trouvé le code." : "Code trouvé.";
+  if (name) return name + " a trouvé le code en " + blows + ".";
+  return "Code trouvé en " + blows + ".";
+}
+
 function localStatus() {
   if (!local) return "";
   if (local.phase === "make" || local.phase === "pass-make") return (local.names[local.maker] || "Joueur") + " compose le code secret.";
   if (local.phase === "mark" || local.phase === "pass-mark") return (local.names[local.maker] || "Joueur") + " place les indices.";
   const last = local.guesses[local.guesses.length - 1];
-  if (last && last.black === 4) return "Code trouvé.";
+  if (last && last.black === 4) return foundLine(local.guesses.length);
   if (local.phase === "done") return "Code non trouvé.";
   if (local.phase === "guess" || local.phase === "pass-guess") return "Essai " + (local.guesses.length + 1) + " / " + local.tries + ".";
   return "";
@@ -491,7 +499,7 @@ function remoteText(state) {
   const count = (state.view && state.view.guesses ? state.view.guesses.length : 0);
   if (state.phase === "code") return state.you === maker ? "Compose le code secret." : (names[maker] || "L'autre joueur") + " compose le code.";
   if (state.phase === "mark") return state.you === maker ? "Place les indices de cette proposition." : (names[maker] || "L'autre joueur") + " place les indices.";
-  if (state.phase === "done" && state.view && state.view.solved) return (names[state.winner] || "Quelqu'un") + " a trouvé le code.";
+  if (state.phase === "done" && state.view && state.view.solved) return foundLine(count, names[state.winner] || "Quelqu'un");
   if (state.phase === "done") return "Code non trouvé.";
   return "Essai " + (count + 1) + " / " + limit + ". Au tour de " + (names[state.turn] || "?") + ".";
 }

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="prefs.js"></script>
+  <meta name="theme-color" content="#efe6d8" media="(prefers-color-scheme: light)" data-slot="light">
+  <meta name="theme-color" content="#171410" media="(prefers-color-scheme: dark)" data-slot="dark">
+  <title>Coffre</title>
+  <script>if (/android/i.test(navigator.userAgent)) document.documentElement.classList.add("runtime-android");</script>
+  <link rel="stylesheet" href="colors.css">
+  <link rel="stylesheet" href="arcade.css">
+  <style>
+    .secret {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 16px;
+      word-break: break-all;
+    }
+    .entry {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--card);
+    }
+    .entry h2 { margin: 0; font-size: 18px; }
+    .entry .row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .entry .row button { flex: 1 1 7rem; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-row">
+      <h1>Coffre</h1>
+      <a class="icon-btn" href="parametres.html" aria-label="Retour aux paramètres">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 9h10.5a5.5 5.5 0 0 1 0 11H12"/></svg>
+      </a>
+    </div>
+  </header>
+  <main class="page">
+    <section id="missing" class="stack" hidden>
+      <p class="lead">Le chiffrement du navigateur n'est pas disponible quand la page est ouverte comme un fichier. Ouvre-la depuis l'application.</p>
+    </section>
+    <section id="setup" class="stack" hidden>
+      <p class="lead">Choisis un mot de passe. Il n'est pas enregistré : il sert seulement à chiffrer les codes sur cet appareil. S'il est oublié, les codes sont perdus.</p>
+      <label class="field">Mot de passe
+        <input id="setup-a" type="password" minlength="8" autocomplete="new-password">
+      </label>
+      <label class="field">Encore une fois
+        <input id="setup-b" type="password" minlength="8" autocomplete="new-password">
+      </label>
+      <p class="status" id="setup-error"></p>
+      <button type="button" class="primary" id="setup-go">Créer le coffre</button>
+    </section>
+    <section id="lock" class="stack" hidden>
+      <p class="lead">Le coffre est verrouillé. Les codes restent chiffrés sur cet appareil.</p>
+      <label class="field">Mot de passe
+        <input id="lock-pass" type="password" autocomplete="current-password">
+      </label>
+      <p class="status" id="lock-error"></p>
+      <button type="button" class="primary" id="lock-go">Ouvrir</button>
+    </section>
+    <section id="desk" class="stack" hidden>
+      <button type="button" id="lock-now">Verrouiller</button>
+      <p class="lead">Ajouter un code</p>
+      <label class="field">Nom
+        <input id="entry-label" maxlength="48" autocomplete="off">
+      </label>
+      <label class="field">Code
+        <input id="entry-secret" maxlength="200" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field">Note
+        <input id="entry-note" maxlength="120" autocomplete="off">
+      </label>
+      <p class="status" id="entry-error"></p>
+      <button type="button" class="primary" id="entry-add">Ajouter</button>
+      <div id="entry-list" class="stack"></div>
+      <p class="lead">Mot de passe du coffre</p>
+      <label class="field">Nouveau mot de passe
+        <input id="next-a" type="password" minlength="8" autocomplete="new-password">
+      </label>
+      <label class="field">Encore une fois
+        <input id="next-b" type="password" minlength="8" autocomplete="new-password">
+      </label>
+      <p class="status" id="next-error"></p>
+      <button type="button" id="next-go">Changer le mot de passe</button>
+      <p class="lead">Copie chiffrée</p>
+      <p class="status">Le fichier reste illisible sans le mot de passe. Il permet de reprendre le coffre sur un autre appareil.</p>
+      <button type="button" id="export-go">Exporter</button>
+      <label class="field">Importer
+        <input id="import-file" type="file" accept="application/json,.json">
+      </label>
+    </section>
+  </main>
+  <script>
+    const STORE_KEY = "coffre-v1";
+    const ITERATIONS = 310000;
+    let sessionPassword = "";
+    let entries = [];
+
+    function show(name) {
+      ["missing", "setup", "lock", "desk"].forEach((id) => {
+        document.getElementById(id).hidden = id !== name;
+      });
+    }
+
+    function readStore() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || data.v !== 1 || !data.salt || !data.iv || !data.ct) return null;
+        return data;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function writeStore(record) {
+      localStorage.setItem(STORE_KEY, JSON.stringify(record));
+    }
+
+    function toBase64(bytes) {
+      let text = "";
+      bytes.forEach((value) => { text += String.fromCharCode(value); });
+      return btoa(text);
+    }
+
+    function fromBase64(text) {
+      const binary = atob(text);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+      return bytes;
+    }
+
+    async function deriveKey(password, salt) {
+      const base = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
+        base,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function seal(password, payload) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(password, salt);
+      const cipher = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        new TextEncoder().encode(JSON.stringify(payload))
+      );
+      return {
+        v: 1,
+        iter: ITERATIONS,
+        salt: toBase64(salt),
+        iv: toBase64(iv),
+        ct: toBase64(new Uint8Array(cipher))
+      };
+    }
+
+    async function unseal(password, record) {
+      const key = await deriveKey(password, fromBase64(record.salt));
+      const plain = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: fromBase64(record.iv) },
+        key,
+        fromBase64(record.ct)
+      );
+      const data = JSON.parse(new TextDecoder().decode(plain));
+      if (!data || !Array.isArray(data.entries)) throw new Error("Coffre illisible.");
+      return data.entries;
+    }
+
+    async function persist() {
+      writeStore(await seal(sessionPassword, { entries }));
+    }
+
+    function clip(value, max) {
+      return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
+    }
+
+    function paintEntries() {
+      const list = document.getElementById("entry-list");
+      list.replaceChildren();
+      if (!entries.length) {
+        const empty = document.createElement("p");
+        empty.className = "status";
+        empty.textContent = "Aucun code pour l'instant.";
+        list.append(empty);
+        return;
+      }
+      entries.forEach((entry) => {
+        const card = document.createElement("article");
+        card.className = "entry";
+        const title = document.createElement("h2");
+        title.textContent = entry.label;
+        const secret = document.createElement("p");
+        secret.className = "secret";
+        secret.hidden = true;
+        secret.textContent = entry.secret;
+        if (entry.note) {
+          const note = document.createElement("p");
+          note.className = "status";
+          note.textContent = entry.note;
+          card.append(title, note, secret);
+        } else {
+          card.append(title, secret);
+        }
+        const row = document.createElement("div");
+        row.className = "row";
+        const reveal = document.createElement("button");
+        reveal.type = "button";
+        reveal.textContent = "Afficher";
+        reveal.onclick = () => {
+          secret.hidden = !secret.hidden;
+          reveal.textContent = secret.hidden ? "Afficher" : "Masquer";
+        };
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.textContent = "Copier";
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(entry.secret);
+            copy.textContent = "Copié";
+          } catch (error) {
+            copy.textContent = "Copie refusée";
+          }
+          window.setTimeout(() => { copy.textContent = "Copier"; }, 1200);
+        };
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Supprimer";
+        remove.onclick = async () => {
+          entries = entries.filter((item) => item.id !== entry.id);
+          await persist();
+          paintEntries();
+        };
+        row.append(reveal, copy, remove);
+        card.append(row);
+        list.append(card);
+      });
+    }
+
+    function passwordPair(firstId, secondId, errorId) {
+      const first = document.getElementById(firstId).value;
+      const second = document.getElementById(secondId).value;
+      const error = document.getElementById(errorId);
+      if (first.length < 8) {
+        error.textContent = "Huit caractères au minimum.";
+        return "";
+      }
+      if (first !== second) {
+        error.textContent = "Les deux mots de passe diffèrent.";
+        return "";
+      }
+      error.textContent = "";
+      return first;
+    }
+
+    function boot() {
+      if (!window.crypto || !crypto.subtle) {
+        show("missing");
+        return;
+      }
+      show(readStore() ? "lock" : "setup");
+    }
+
+    document.getElementById("setup-go").onclick = async () => {
+      const password = passwordPair("setup-a", "setup-b", "setup-error");
+      if (!password) return;
+      const button = document.getElementById("setup-go");
+      button.disabled = true;
+      try {
+        sessionPassword = password;
+        entries = [];
+        await persist();
+        document.getElementById("setup-a").value = "";
+        document.getElementById("setup-b").value = "";
+        paintEntries();
+        show("desk");
+      } catch (error) {
+        document.getElementById("setup-error").textContent = "Le coffre n'a pas pu être créé.";
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    document.getElementById("lock-go").onclick = async () => {
+      const password = document.getElementById("lock-pass").value;
+      const error = document.getElementById("lock-error");
+      const record = readStore();
+      if (!password || !record) {
+        error.textContent = "Écris le mot de passe.";
+        return;
+      }
+      const button = document.getElementById("lock-go");
+      button.disabled = true;
+      error.textContent = "Vérification…";
+      try {
+        entries = await unseal(password, record);
+        sessionPassword = password;
+        document.getElementById("lock-pass").value = "";
+        error.textContent = "";
+        paintEntries();
+        show("desk");
+      } catch (failure) {
+        sessionPassword = "";
+        entries = [];
+        error.textContent = "Mot de passe incorrect.";
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    document.getElementById("lock-pass").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") document.getElementById("lock-go").click();
+    });
+
+    document.getElementById("lock-now").onclick = () => {
+      sessionPassword = "";
+      entries = [];
+      document.getElementById("lock-error").textContent = "";
+      paintEntries();
+      show("lock");
+    };
+
+    document.getElementById("entry-add").onclick = async () => {
+      const label = clip(document.getElementById("entry-label").value, 48);
+      const secret = String(document.getElementById("entry-secret").value || "").trim().slice(0, 200);
+      const note = clip(document.getElementById("entry-note").value, 120);
+      const error = document.getElementById("entry-error");
+      if (!label || !secret) {
+        error.textContent = "Un nom et un code sont nécessaires.";
+        return;
+      }
+      error.textContent = "";
+      entries.push({ id: crypto.randomUUID(), label, secret, note });
+      await persist();
+      document.getElementById("entry-label").value = "";
+      document.getElementById("entry-secret").value = "";
+      document.getElementById("entry-note").value = "";
+      paintEntries();
+    };
+
+    document.getElementById("next-go").onclick = async () => {
+      const password = passwordPair("next-a", "next-b", "next-error");
+      if (!password) return;
+      const button = document.getElementById("next-go");
+      button.disabled = true;
+      try {
+        sessionPassword = password;
+        await persist();
+        document.getElementById("next-a").value = "";
+        document.getElementById("next-b").value = "";
+        document.getElementById("next-error").textContent = "Mot de passe changé.";
+      } catch (error) {
+        document.getElementById("next-error").textContent = "Le changement a échoué.";
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    document.getElementById("export-go").onclick = () => {
+      const record = readStore();
+      if (!record) return;
+      const blob = new Blob([JSON.stringify(record)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "coffre-chiffre.json";
+      link.click();
+      URL.revokeObjectURL(link.href);
+    };
+
+    document.getElementById("import-file").addEventListener("change", async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (!data || data.v !== 1 || !data.salt || !data.iv || !data.ct) throw new Error("Fichier refusé.");
+        writeStore(data);
+        sessionPassword = "";
+        entries = [];
+        document.getElementById("lock-error").textContent = "Copie importée. Ouvre-la avec son mot de passe.";
+        show("lock");
+      } catch (error) {
+        const target = document.getElementById("desk").hidden ? "lock-error" : "next-error";
+        document.getElementById(target).textContent = "Ce fichier n'est pas un coffre chiffré.";
+      }
+    });
+
+    boot();
+  </script>
+</body>
+</html>
