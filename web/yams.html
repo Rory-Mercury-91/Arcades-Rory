@@ -616,6 +616,32 @@
       color: var(--muted);
     }
 
+    .section-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      letter-spacing: inherit;
+      text-transform: inherit;
+      text-align: left;
+    }
+
+    .section-name { flex: 1; min-width: 0; }
+
+    .section-sum {
+      display: none;
+      letter-spacing: 0;
+      text-transform: none;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+
     .rows { display: flex; flex-direction: column; gap: 4px; }
 
     .row {
@@ -797,7 +823,9 @@
       );
     }
 
-    input.score:disabled { opacity: 1; }
+    input.score:disabled,
+    .row.is-barred .chip:disabled,
+    .row.is-barred .bar:disabled { opacity: 1; }
 
     .row-total,
     .row-score {
@@ -1467,6 +1495,35 @@
       .dialog-card { width: min(560px, 100%); }
     }
 
+    @media (max-width: 699px) {
+      .section-title { margin: 12px 0 8px; }
+
+      .section-toggle {
+        min-height: 44px;
+        padding: 8px 12px;
+        border-radius: 12px;
+        background: var(--total-bg);
+      }
+
+      .section-toggle::after {
+        content: "";
+        width: 8px;
+        height: 8px;
+        flex: none;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: translateY(2px) rotate(225deg);
+      }
+
+      .section-toggle[aria-expanded="false"]::after {
+        transform: translateY(-2px) rotate(45deg);
+      }
+
+      .sheet-half.is-folded .section-title { margin-bottom: 0; }
+      .sheet-half.is-folded .section-body { display: none; }
+      .sheet-half.is-folded .section-sum { display: block; }
+    }
+
     @media (min-width: 700px) {
       .panel.is-active {
         display: grid;
@@ -1497,6 +1554,12 @@
 
       .panel.is-active .sheet-half {
         display: flex;
+        flex-direction: column;
+      }
+
+      .panel.is-active .section-body {
+        display: flex;
+        flex: 1;
         flex-direction: column;
       }
 
@@ -1624,6 +1687,14 @@
         <button type="button" id="create-local">Sur ce téléphone</button>
         <button type="button" id="create-online">En ligne</button>
       </div>
+      <div id="create-rival-box">
+        <div class="option-head"><span>Adversaire</span><button type="button" class="help-btn" data-help="help-rival" aria-label="Jouer contre l'ordinateur">?</button></div>
+        <p class="help-text" id="help-rival" hidden>Contre l'ordinateur : les dés du téléphone, chacun son tour. L'ordinateur lance et remplit sa feuille.</p>
+        <div class="choice-row" role="group" aria-label="Adversaire">
+          <button type="button" id="create-sheet" class="is-active">Entre joueurs</button>
+          <button type="button" id="create-bot">Contre l'ordinateur</button>
+        </div>
+      </div>
       <div class="option-head"><span>Dés</span><button type="button" class="help-btn" data-help="help-dice" aria-label="À quoi servent les dés">?</button></div>
       <p class="help-text" id="help-dice" hidden>Dés du téléphone : trois lancers communs. Dés physiques : chacun lance les siens et inscrit le résultat. En ligne, les dés du téléphone sont imposés.</p>
       <div class="switch-line">
@@ -1640,13 +1711,15 @@
           <span class="switch-knob"></span>
         </button>
       </div>
-      <p class="lead">Joueurs</p>
-      <div class="stepper" aria-label="Nombre de joueurs">
-        <button type="button" id="create-less-players" aria-label="Retirer un joueur">−</button>
-        <strong id="create-player-value">1</strong>
-        <button type="button" id="create-more-players" aria-label="Ajouter un joueur">+</button>
+      <div id="create-players">
+        <p class="lead">Joueurs</p>
+        <div class="stepper" aria-label="Nombre de joueurs">
+          <button type="button" id="create-less-players" aria-label="Retirer un joueur">−</button>
+          <strong id="create-player-value">1</strong>
+          <button type="button" id="create-more-players" aria-label="Ajouter un joueur">+</button>
+        </div>
+        <div id="create-names"></div>
       </div>
-      <div id="create-names"></div>
       <p class="dice-status" id="create-error"></p>
       <button type="button" class="gate-choice" id="create-go">Créer la partie</button>
     </div>
@@ -1721,7 +1794,7 @@
           <li><strong>Grande suite.</strong> Cinq dés qui se suivent : 40 points.</li>
           <li><strong>Yams.</strong> Cinq dés identiques : 50 points.</li>
           <li><strong>Chance.</strong> La somme des cinq dés.</li>
-          <li><strong>Barrer.</strong> Une case impossible compte zéro. Chaque case ne se remplit qu'une fois. La feuille est finie quand elles le sont toutes.</li>
+          <li><strong>Barrer.</strong> Une case impossible compte zéro. Ce choix est définitif. Chaque case ne se remplit qu'une fois. La feuille est finie quand elles le sont toutes.</li>
         </ul>
       </div>
       <button type="button" class="btn primary" id="rules-guide">Lancer l'aide</button>
@@ -1802,6 +1875,8 @@
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     let state = loadState();
+    const foldedSections = { upper: false, lower: false };
+    const narrowSheetQuery = window.matchMedia("(max-width: 699px)");
 
     function emptyScores() {
       const scores = {};
@@ -1823,6 +1898,8 @@
         historyId: "",
         timed: false,
         hints: true,
+        opponent: "",
+        turn: 0,
         playerCount: 1,
         mancheCount: 1,
         activePlayer: 0,
@@ -2000,9 +2077,12 @@
           base.historyId = typeof data.historyId === "string" ? data.historyId.slice(0, 48) : "";
           base.timed = false;
           base.hints = data.hints !== false;
+          base.opponent = data.opponent === "bot" ? "bot" : "";
           base.playerCount = clamp(data.playerCount, 1, PLAYER_MAX, PLAYER_MAX);
+          if (base.opponent === "bot") base.playerCount = Math.max(2, base.playerCount);
           base.mancheCount = clamp(data.mancheCount, 1, MANCHE_MAX, 1);
           base.activePlayer = clamp(data.activePlayer, 0, base.playerCount - 1, 0);
+          base.turn = clamp(data.turn, 0, base.playerCount - 1, 0);
           base.activeManche = clamp(data.activeManche, 0, base.mancheCount - 1, 0);
           if (Array.isArray(data.players)) {
             data.players.slice(0, PLAYER_MAX).forEach((player, index) => {
@@ -2012,6 +2092,7 @@
               });
             });
           }
+          if (base.opponent === "bot" && !base.players[1].name.trim()) base.players[1].name = "Ordi";
           if (!base.screen) {
             const busy = base.players.slice(0, base.playerCount).some((player) => player.manches.slice(0, base.mancheCount).some(hasEntry));
             base.screen = busy ? "play" : "create";
@@ -2112,10 +2193,10 @@
       const filled = value !== "" && !barred;
       const lockInput = inputLocked(playerIndex, cat.id);
       const lockControl = controlLocked(playerIndex, cat.id);
-      const barLabel = (barred ? "Annuler le barrage " : "Barrer ") + cat.label;
-      const barButton = `<button type="button" class="bar" aria-pressed="${barred ? "true" : "false"}" aria-label="${escapeHtml(barLabel)}"${lockControl ? " disabled" : ""}></button>`;
+      const barLabel = barred ? cat.label + " barré" : "Barrer " + cat.label;
+      const barButton = `<button type="button" class="bar" aria-pressed="${barred ? "true" : "false"}" aria-label="${escapeHtml(barLabel)}"${barred || lockControl ? " disabled" : ""}></button>`;
       const field = cat.fixed
-        ? `<button type="button" class="chip" data-value="${cat.fixed}" aria-pressed="${value === String(cat.fixed) ? "true" : "false"}" aria-label="Marquer ${cat.fixed} points"${lockControl ? " disabled" : ""}>${cat.fixed}</button>`
+        ? `<button type="button" class="chip" data-value="${cat.fixed}" aria-pressed="${value === String(cat.fixed) ? "true" : "false"}" aria-label="Marquer ${cat.fixed} points"${barred || lockControl ? " disabled" : ""}>${cat.fixed}</button>`
         : `<input class="score${filled ? " is-set" : ""}" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2" placeholder="" aria-label="${escapeHtml(cat.label)}" data-max="${categoryMax(cat)}" value="${barred ? "" : escapeHtml(value)}"${barred || lockInput ? " disabled" : ""}>`;
       return `<div class="row${barred ? " is-barred" : ""}" data-sheet="${playerIndex}" data-cat="${cat.id}">
         <div class="label">${cat.pips ? dieMarkup(cat.pips) : ""}<span><strong>${escapeHtml(cat.label)}</strong><small>${escapeHtml(cat.hint)}</small></span></div>
@@ -2124,6 +2205,39 @@
           ${barButton}
         </div>
       </div>`;
+    }
+
+    function narrowSheet() {
+      return narrowSheetQuery.matches;
+    }
+
+    function sheetHalf(playerIndex, half, title, cats, totals, sumField) {
+      const folded = narrowSheet() && foldedSections[half];
+      const bodyId = "half-" + half + "-" + playerIndex;
+      return `<div class="sheet-half${folded ? " is-folded" : ""}" data-half="${half}">
+        <h2 class="section-title">
+          <button type="button" class="section-toggle" aria-expanded="${folded ? "false" : "true"}" aria-controls="${bodyId}"${narrowSheet() ? "" : " tabindex=\"-1\""}>
+            <span class="section-name">${escapeHtml(title)}</span>
+            <strong class="section-sum" data-field="${sumField}"></strong>
+          </button>
+        </h2>
+        <div class="section-body" id="${bodyId}">
+          <div class="rows">${cats.map((cat) => scoreRow(playerIndex, cat)).join("")}</div>
+          <div class="rows section-totals">${totals}</div>
+        </div>
+      </div>`;
+    }
+
+    function syncSectionFolds() {
+      const narrow = narrowSheet();
+      document.querySelectorAll(".sheet-half").forEach((half) => {
+        const folded = narrow && foldedSections[half.dataset.half];
+        half.classList.toggle("is-folded", folded);
+        const button = half.querySelector(".section-toggle");
+        if (!button) return;
+        button.setAttribute("aria-expanded", folded ? "false" : "true");
+        button.tabIndex = narrow ? 0 : -1;
+      });
     }
 
     function totalRow(field, label, hint) {
@@ -2156,7 +2270,7 @@
       return `<div class="identity">
         ${seat}
         <strong class="sheet-name">${escapeHtml(name)}</strong>
-        <p class="rule-note">Barrer une case : elle compte zéro.</p>
+        <p class="rule-note">Barrer une case : elle compte zéro, définitivement.</p>
       </div>`;
     }
 
@@ -2413,6 +2527,7 @@
 
     const FACE_VALUE = { as: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6 };
     const dice = { faces: [0, 0, 0, 0, 0], held: [false, false, false, false, false], rolls: 0, busy: false };
+    let botTimer = 0;
     let tumbleTimer = 0;
     let rollEpoch = 0;
     let diceSeen = false;
@@ -2502,8 +2617,153 @@
       return 0;
     }
 
+    const FACE_IDS = ["", "as", "deux", "trois", "quatre", "cinq", "six"];
+    const SACRIFICE = ["yams", "grande", "full", "petite", "carre", "brelan", "chance", "six", "cinq", "quatre", "trois", "deux", "as"];
+
+    function versusBot() {
+      return !room.token && state.opponent === "bot";
+    }
+
+    // Garde un Yams, un brelan ou une suite, sinon le dé le plus utile.
+    function botHolds(scores, faces) {
+      const counts = countsOf(faces);
+      const open = {};
+      ALL.forEach((cat) => { if (scores[cat.id] === "") open[cat.id] = true; });
+      const held = [false, false, false, false, false];
+      function holdFace(face, limit) {
+        let left = limit || 5;
+        faces.forEach((value, index) => {
+          if (left > 0 && value === face) {
+            held[index] = true;
+            left -= 1;
+          }
+        });
+      }
+      let bestFace = 1;
+      let bestCount = 0;
+      for (let face = 1; face <= 6; face += 1) {
+        if (counts[face] > bestCount || (counts[face] === bestCount && face > bestFace)) {
+          bestCount = counts[face];
+          bestFace = face;
+        }
+      }
+      if (bestCount >= 3 && (open.yams || open.carre || open.full || open.brelan || open[FACE_IDS[bestFace]])) {
+        holdFace(bestFace);
+        if (bestCount === 3 && open.full) {
+          for (let face = 1; face <= 6; face += 1) {
+            if (face !== bestFace && counts[face] >= 2) holdFace(face);
+          }
+        }
+        return held;
+      }
+      if (open.grande || open.petite) {
+        const unique = [];
+        faces.forEach((face) => {
+          if (face && unique.indexOf(face) < 0) unique.push(face);
+        });
+        unique.sort((a, b) => a - b);
+        let run = [];
+        let bestRun = [];
+        unique.forEach((face) => {
+          if (!run.length || face === run[run.length - 1] + 1) run.push(face);
+          else run = [face];
+          if (run.length > bestRun.length) bestRun = run.slice();
+        });
+        if (bestRun.length >= (open.grande ? 4 : 3)) {
+          const left = {};
+          bestRun.forEach((face) => { left[face] = 1; });
+          faces.forEach((value, index) => {
+            if (left[value]) {
+              held[index] = true;
+              left[value] = 0;
+            }
+          });
+          return held;
+        }
+      }
+      if (bestCount >= 2 && (open[FACE_IDS[bestFace]] || open.brelan || open.chance || open.full)) {
+        holdFace(bestFace);
+        return held;
+      }
+      for (let face = 6; face >= 1; face -= 1) {
+        if (counts[face] && open[FACE_IDS[face]]) {
+          holdFace(face, 1);
+          return held;
+        }
+      }
+      return held;
+    }
+
+    function worthKeeping(cat, points) {
+      if (points <= 0) return false;
+      if (cat.fixed) return true;
+      if (cat.id === "chance") return points >= 18;
+      if (cat.id === "brelan" || cat.id === "carre") return points >= 16;
+      const face = FACE_VALUE[cat.id];
+      return face ? points >= face * 3 : points > 0;
+    }
+
+    function botPlan(scores, faces, rollsLeft) {
+      const open = ALL.filter((cat) => scores[cat.id] === "");
+      if (!open.length) return null;
+      const ranked = open.map((cat) => ({ cat, points: scoreFor(cat.id, faces) }))
+        .sort((a, b) => b.points - a.points);
+      const best = ranked[0];
+      const chasingYams = scores.yams === "" && countsOf(faces).some((count) => count >= 4) && best.points < 50;
+      const keep = worthKeeping(best.cat, best.points) && !chasingYams;
+      if (rollsLeft > 0 && !keep) return { hold: botHolds(scores, faces) };
+      const useful = ranked.find((item) => worthKeeping(item.cat, item.points));
+      if (useful && (rollsLeft <= 0 || keep)) return { cat: useful.cat.id, points: useful.points, bar: false };
+      if (rollsLeft > 0) return { hold: botHolds(scores, faces) };
+      if (best.points >= 12) return { cat: best.cat.id, points: best.points, bar: false };
+      const sacrifice = SACRIFICE.map((id) => open.find((cat) => cat.id === id)).find(Boolean) || open[0];
+      return { cat: sacrifice.id, points: 0, bar: true };
+    }
+
+    function scheduleBot() {
+      window.clearTimeout(botTimer);
+      botTimer = 0;
+      if (!versusBot() || state.screen !== "play" || isEvolutionView() || showGate() || inLobby()) return;
+      if (state.turn !== 1) return;
+      if (sheetComplete(sheetAt(1).scores)) return;
+      botTimer = window.setTimeout(stepBot, dice.rolls === 0 ? 500 : 800);
+    }
+
+    function stepBot() {
+      botTimer = 0;
+      if (!versusBot() || state.turn !== 1 || state.screen !== "play" || isEvolutionView()) return;
+      const scores = sheetAt(1).scores;
+      if (sheetComplete(scores)) return;
+      if (followSheet) state.activePlayer = 1;
+      if (dice.rolls === 0) {
+        const rolled = nextRoll();
+        dice.faces = rolled.faces;
+        dice.held = rolled.held;
+        dice.rolls = 1;
+        render();
+        return;
+      }
+      const plan = botPlan(scores, dice.faces, 3 - dice.rolls);
+      if (!plan) return;
+      if (plan.hold) {
+        dice.held = plan.hold;
+        const rolled = nextRoll();
+        dice.faces = rolled.faces;
+        dice.held = rolled.held;
+        dice.rolls += 1;
+        render();
+        return;
+      }
+      const row = document.querySelector('#panel-1 [data-cat="' + plan.cat + '"]');
+      if (row) applyScore(row, plan.bar ? "x" : String(plan.points));
+      resetDice();
+      advanceLocalSeat();
+      saveState();
+      render();
+    }
+
     function yourTurn() {
-      if (!room.token) return true;
+      if (!room.token) return !versusBot() || state.turn === 0;
       if (room.phase === "opening") return room.you === room.turn;
       return room.phase === "play" && room.you === room.turn;
     }
@@ -2517,14 +2777,19 @@
     }
 
     function inputLocked(playerIndex, catId) {
-      if (!room.token) return false;
+      if (!room.token) return versusBot();
       if (savedValue(catId) !== "") return true;
       if (!turnOpen(playerIndex)) return true;
       return playMode === "virtual";
     }
 
     function controlLocked(playerIndex, catId) {
-      if (!room.token) return false;
+      if (!room.token) {
+        if (!versusBot()) return false;
+        if (state.turn !== 0 || playerIndex !== 0) return true;
+        if (sheetAt(playerIndex).scores[catId] !== "") return true;
+        return dice.rolls < 1;
+      }
       if (savedValue(catId) !== "") return true;
       if (!turnOpen(playerIndex)) return true;
       return playMode === "virtual" && dice.rolls < 1;
@@ -2938,6 +3203,10 @@
         status.textContent = "Au tour de " + playerName(room.turn) + ".";
         if (!physical && dice.rolls > 0) status.textContent += " Lancer " + dice.rolls + " / 3.";
       }
+      else if (versusBot() && !mine) {
+        status.textContent = "Au tour de " + playerName(state.turn) + ".";
+        if (dice.rolls > 0) status.textContent += " Lancer " + dice.rolls + " / 3.";
+      }
       else if (physical) status.textContent = "Marque la case, puis termine le tour.";
       else if (dice.rolls === 0) status.textContent = online ? "À toi de lancer." : "Lance les dés, puis touche une figure.";
       else status.textContent = "Lancer " + dice.rolls + " / 3" + (dice.rolls < 3 ? " · touche un dé pour le garder" : "");
@@ -2973,13 +3242,21 @@
     }
 
     function advanceLocalSeat() {
+      if (versusBot()) {
+        const start = state.turn;
+        do {
+          state.turn = (state.turn + 1) % state.playerCount;
+        } while (state.turn !== start && sheetComplete(sheetAt(state.turn).scores));
+        if (followSheet) state.activePlayer = state.turn;
+        return;
+      }
       if (!followSheet || state.playerCount < 2) return;
       state.activePlayer = (state.activePlayer + 1) % state.playerCount;
     }
 
 
     function setPlayMode(mode) {
-      if (room.token || playMode === mode) return;
+      if (room.token || versusBot() || playMode === mode) return;
       playMode = mode;
       try { localStorage.setItem("yams-dice-play", mode); } catch (error) { /* stockage refusé */ }
       resetDice();
@@ -3148,7 +3425,7 @@
     async function onMark(catId, bar, confirmed) {
       if (playMode === "physical") return;
       if (!yourTurn() || dice.rolls < 1) return;
-      const playerIndex = room.token ? room.you : state.activePlayer;
+      const playerIndex = room.token ? room.you : (versusBot() ? state.turn : state.activePlayer);
       if (playerIndex < 0 || sheetAt(playerIndex).scores[catId] !== "") return;
       const points = scoreFor(catId, dice.faces);
       if (!bar && points <= 0) return;
@@ -3183,7 +3460,7 @@
       return state.players[nameIndex()].name.trim();
     }
 
-    const draft = { players: 1, mode: "virtual", hints: true, online: false, names: [] };
+    const draft = { players: 1, mode: "virtual", hints: true, online: false, rival: "sheet", names: [] };
 
     function inLobby() {
       return Boolean(room.token) && room.phase === "lobby";
@@ -3200,15 +3477,24 @@
     }
 
     function renderDraft() {
-      if (draft.online) draft.mode = "virtual";
+      const versus = !draft.online && draft.rival === "bot";
+      if (draft.online || versus) draft.mode = "virtual";
       document.getElementById("create-player-value").textContent = String(draft.players);
       const diceSwitch = document.getElementById("create-dice");
-      paintSwitch("create-dice", !draft.online && draft.mode === "physical");
-      diceSwitch.disabled = draft.online;
-      diceSwitch.title = draft.online ? "En ligne, les dés du téléphone sont utilisés." : "";
+      paintSwitch("create-dice", !draft.online && !versus && draft.mode === "physical");
+      diceSwitch.disabled = draft.online || versus;
+      diceSwitch.title = draft.online || versus ? "Les dés du téléphone sont utilisés." : "";
       paintSwitch("create-hints", draft.hints);
       document.getElementById("create-local").classList.toggle("is-active", !draft.online);
       document.getElementById("create-online").classList.toggle("is-active", draft.online);
+      const rivalBox = document.getElementById("create-rival-box");
+      if (rivalBox) rivalBox.hidden = draft.online;
+      const sheetButton = document.getElementById("create-sheet");
+      const botButton = document.getElementById("create-bot");
+      if (sheetButton) sheetButton.classList.toggle("is-active", draft.rival !== "bot");
+      if (botButton) botButton.classList.toggle("is-active", draft.rival === "bot");
+      const playersBox = document.getElementById("create-players");
+      if (playersBox) playersBox.hidden = versus;
       paintCreateNames();
     }
 
@@ -3260,7 +3546,7 @@
     function renderSettings() {
       const place = room.token ? "En ligne · " + room.code : "Sur ce téléphone";
       const rows = [
-        ["Joueurs", String(room.token ? (room.playerCap || state.playerCount) : state.playerCount), "Nombre maximum de joueurs. La porte se ferme quand il est atteint, ou dès le lancement."],
+        ["Joueurs", versusBot() ? "Toi et l'ordinateur" : String(room.token ? (room.playerCap || state.playerCount) : state.playerCount), versusBot() ? "L'ordinateur lance les dés du téléphone et remplit sa feuille à son tour." : "Nombre maximum de joueurs. La porte se ferme quand il est atteint, ou dès le lancement."],
         ["Manches", String(state.mancheCount), "On enchaîne. À la fin, Nouvelle manche relance une grille et garde les précédentes."],
         ["Dés", playMode === "physical" ? "Physiques" : "Du téléphone", "Dés du téléphone : trois lancers communs. Dés physiques : chacun lance les siens."],
         ["Aide", state.hints ? "Oui" : "Non", "Propose une combinaison, ou de barrer une case quand rien n'est possible."],
@@ -3296,16 +3582,21 @@
         }
         name = state.players[0].name;
       }
-      state.playerCount = draft.players;
+      const versus = !draft.online && draft.rival === "bot";
+      state.opponent = versus ? "bot" : "";
+      state.playerCount = versus ? 2 : draft.players;
+      state.turn = 0;
+      if (versus) state.players[1].name = "Ordi";
       state.mancheCount = 1;
       state.activePlayer = 0;
       state.activeManche = 0;
       state.timed = false;
       state.hints = draft.hints;
-      playMode = draft.online ? "virtual" : draft.mode;
-      if (!draft.online) {
+      playMode = draft.online || versus ? "virtual" : draft.mode;
+      if (!draft.online && !versus) {
         try { localStorage.setItem("yams-dice-play", playMode); } catch (error) { /* stockage refusé */ }
       }
+      if (versus) resetDice();
       clearSheets();
       state.historyId = "";
       if (!draft.online) {
@@ -3529,7 +3820,7 @@
           page: "play",
           title: "Barrer",
           render: Arcade.pictured(
-            "Ce trait barre la case. Elle compte zéro. L'application demande confirmation.",
+            "Ce trait barre la case. Elle compte zéro, et on ne peut plus la rouvrir. L'application demande confirmation.",
             `<div class="coach-sheet"><div class="is-bar"><span>Deux</span><strong>/</strong></div></div>`
           ),
           target: () => document.querySelector(".panel.is-active .bar")
@@ -3708,6 +3999,7 @@
         saveState();
         renderTray();
         maybePodium();
+        scheduleBot();
         return;
       }
       document.getElementById("evolution").hidden = true;
@@ -3729,26 +4021,12 @@
 
         panels.push(`<section class="panel" id="panel-${index}" data-sheet="${index}" role="tabpanel" aria-labelledby="tab-${index}">
           ${identityMarkup(index)}
-          <div class="sheet-half">
-            <h2 class="section-title">Partie supérieure</h2>
-            <div class="rows">
-              ${UPPER.map((cat) => scoreRow(index, cat)).join("")}
-            </div>
-            <div class="rows section-totals">
-              ${totalRow("upper", "Total partie supérieure")}
-              ${totalRow("bonus", "Bonus", "bonus-hint")}
-              ${totalRow("upper-total", "Supérieur + bonus")}
-            </div>
-          </div>
-          <div class="sheet-half">
-            <h2 class="section-title">Partie inférieure</h2>
-            <div class="rows">
-              ${LOWER.map((cat) => scoreRow(index, cat)).join("")}
-            </div>
-            <div class="rows section-totals">
-              ${totalRow("lower", "Total partie inférieure")}
-            </div>
-          </div>
+          ${sheetHalf(index, "upper", "Partie supérieure", UPPER, [
+            totalRow("upper", "Total partie supérieure"),
+            totalRow("bonus", "Bonus", "bonus-hint"),
+            totalRow("upper-total", "Supérieur + bonus")
+          ].join(""), "upper-fold")}
+          ${sheetHalf(index, "lower", "Partie inférieure", LOWER, totalRow("lower", "Total partie inférieure"), "lower-fold")}
           <div class="row row-score">
             <div class="label"><span><strong>Score général</strong></span></div>
             <strong class="num" data-field="score" aria-live="polite">0</strong>
@@ -3763,12 +4041,17 @@
       renderTray();
       maybePodium();
       maybePlayGuide();
+      scheduleBot();
     }
 
     function refresh(index) {
       const result = compute(sheetAt(index));
       const panel = document.getElementById("panel-" + index);
       if (!panel) return;
+      const upperFold = panel.querySelector('[data-field="upper-fold"]');
+      const lowerFold = panel.querySelector('[data-field="lower-fold"]');
+      if (upperFold) upperFold.textContent = String(result.upperTotal);
+      if (lowerFold) lowerFold.textContent = String(result.lower);
       panel.querySelector('[data-field="upper"]').textContent = String(result.upper);
       panel.querySelector('[data-field="bonus"]').textContent = String(result.bonus);
       panel.querySelector('[data-field="bonus-hint"]').textContent = result.hint;
@@ -3864,7 +4147,7 @@
       row.classList.toggle("is-barred", barred);
       const bar = row.querySelector(".bar");
       bar.setAttribute("aria-pressed", barred ? "true" : "false");
-      bar.setAttribute("aria-label", (barred ? "Annuler le barrage " : "Barrer ") + cat.label);
+      bar.setAttribute("aria-label", barred ? cat.label + " barré" : "Barrer " + cat.label);
       const chip = row.querySelector(".chip");
       if (chip) chip.setAttribute("aria-pressed", value === chip.dataset.value ? "true" : "false");
       const input = row.querySelector("input.score");
@@ -3875,8 +4158,8 @@
         else if (document.activeElement !== input) input.value = value;
       }
       const chipButton = row.querySelector(".chip");
-      if (chipButton) chipButton.disabled = controlLocked(playerIndex, catId);
-      bar.disabled = controlLocked(playerIndex, catId);
+      if (chipButton) chipButton.disabled = barred || controlLocked(playerIndex, catId);
+      bar.disabled = barred || controlLocked(playerIndex, catId);
       saveState();
       rememberCompletedManches();
       refreshAll();
@@ -3900,6 +4183,11 @@
 
     function onChip(chip) {
       const row = chip.closest(".row");
+      if (versusBot()) {
+        if (state.turn !== 0 || Number(row.dataset.sheet) !== 0) return;
+        onMark(row.dataset.cat, scoreFor(row.dataset.cat, dice.faces) <= 0);
+        return;
+      }
       if (room.token && playMode === "virtual") {
         onMark(row.dataset.cat, scoreFor(row.dataset.cat, dice.faces) <= 0);
         return;
@@ -3908,37 +4196,43 @@
         if (Number(row.dataset.sheet) !== room.you || savedValue(row.dataset.cat) !== "") return;
         const cat = categoryById(row.dataset.cat);
         const current = sheetAt(room.you).scores[cat.id];
+        // Une case barrée reste à zéro : la pastille ne peut pas l'annuler.
+        if (current === "x") return;
         applyScore(row, current === String(cat.fixed) ? "" : String(cat.fixed));
         return;
       }
       const playerIndex = Number(row.dataset.sheet);
       const catId = row.dataset.cat;
       const current = sheetAt(playerIndex).scores[catId];
+      if (current === "x") return;
       applyScore(row, current === chip.dataset.value ? "" : chip.dataset.value);
     }
 
     function commitBar(row) {
       const playerIndex = Number(row.dataset.sheet);
       const catId = row.dataset.cat;
-      const current = sheetAt(playerIndex).scores[catId];
-      applyScore(row, current === "x" ? "" : "x");
+      // Le barrage confirmé en fin de tour est définitif.
+      if (sheetAt(playerIndex).scores[catId] === "x") return;
+      applyScore(row, "x");
     }
 
     function onBar(button) {
+      if (button.disabled) return;
       const row = button.closest(".row");
+      const playerIndex = Number(row.dataset.sheet);
+      const catId = row.dataset.cat;
+      if (sheetAt(playerIndex).scores[catId] === "x") return;
+      if (versusBot()) {
+        if (state.turn !== 0 || playerIndex !== 0) return;
+        onMark(catId, true);
+        return;
+      }
       if (room.token && playMode === "virtual") {
-        onMark(row.dataset.cat, true);
+        onMark(catId, true);
         return;
       }
       if (room.token && playMode === "physical") {
-        if (Number(row.dataset.sheet) !== room.you || savedValue(row.dataset.cat) !== "") return;
-      }
-      const playerIndex = Number(row.dataset.sheet);
-      const catId = row.dataset.cat;
-      const current = sheetAt(playerIndex).scores[catId];
-      if (current === "x") {
-        commitBar(row);
-        return;
+        if (playerIndex !== room.you || savedValue(catId) !== "") return;
       }
       askBar(categoryById(catId).label, () => commitBar(row));
     }
@@ -4022,6 +4316,8 @@
       state.historyId = "";
       state.timed = false;
       state.hints = true;
+      state.opponent = "";
+      state.turn = 0;
       state.playerCount = 1;
       state.mancheCount = 1;
       state.activePlayer = 0;
@@ -4032,7 +4328,10 @@
       draft.mode = "virtual";
       draft.hints = true;
       draft.online = false;
+      draft.rival = "sheet";
       draft.names = [];
+      window.clearTimeout(botTimer);
+      botTimer = 0;
       const namesBox = document.getElementById("create-names");
       if (namesBox) namesBox.replaceChildren();
       resetDice();
@@ -4049,7 +4348,16 @@
       if (target.classList.contains("name-input")) onName(target);
     });
 
+    narrowSheetQuery.addEventListener("change", syncSectionFolds);
+
     document.addEventListener("click", (event) => {
+      const sectionToggle = event.target.closest(".section-toggle");
+      if (sectionToggle && narrowSheet()) {
+        const half = sectionToggle.closest(".sheet-half").dataset.half;
+        foldedSections[half] = !foldedSections[half];
+        syncSectionFolds();
+        return;
+      }
       const die = event.target.closest("[data-die]");
       if (die && !die.disabled) {
         dice.held[Number(die.dataset.die)] = !dice.held[Number(die.dataset.die)];
@@ -4096,6 +4404,8 @@
       }
       if (event.target.closest("#create-hints")) { draft.hints = !draft.hints; renderDraft(); }
       if (event.target.id === "create-local") { draft.online = false; renderDraft(); }
+      if (event.target.id === "create-sheet") { draft.rival = "sheet"; renderDraft(); }
+      if (event.target.id === "create-bot") { draft.rival = "bot"; renderDraft(); }
       if (event.target.id === "create-online") { draft.online = true; draft.mode = "virtual"; renderDraft(); }
       if (event.target.id === "create-go") beginGame();
       if (event.target.closest("#table-code")) {
@@ -4159,6 +4469,13 @@
       const chip = event.target.closest(".chip");
       if (chip) {
         onChip(chip);
+        return;
+      }
+      const figure = event.target.closest(".row[data-cat]");
+      if (figure && versusBot() && !event.target.closest("button") && !event.target.closest("input")) {
+        if (state.turn !== 0 || Number(figure.dataset.sheet) !== 0) return;
+        const points = scoreFor(figure.dataset.cat, dice.faces);
+        onMark(figure.dataset.cat, points <= 0);
         return;
       }
       const manchePick = event.target.closest("#context [data-manche]");

@@ -72,6 +72,20 @@ const Bac = (function () {
     return Boolean(value && expected && value.charAt(0) === expected);
   }
 
+  // La lettre de la manche est déjà dans la case. Seule, elle ne vaut pas un mot.
+  function playedText(text, letter) {
+    const value = clip(text);
+    const expected = fold(letter).charAt(0);
+    if (!value || (expected && stem(value) === expected)) return "";
+    return value;
+  }
+
+  function shownAnswer(text, letter) {
+    const value = playedText(text, letter);
+    if (value) return value;
+    return String(letter || "").toUpperCase().charAt(0);
+  }
+
   function voteKey(cat, text) {
     return cat + ":" + wordKey(text);
   }
@@ -115,7 +129,10 @@ const Bac = (function () {
   }
 
   function readyToStop(row, letter, count) {
-    return readRow(row, count).every((word) => word !== "" && startsWithLetter(word, letter));
+    return readRow(row, count).every((word) => {
+      const text = playedText(word, letter);
+      return text !== "" && startsWithLetter(text, letter);
+    });
   }
 
   function cleanLetters(list) {
@@ -257,7 +274,7 @@ const Bac = (function () {
     if (!state || state.phase !== "write") return "Ce n'est plus le moment d'écrire.";
     if (!seatOk(state, seat)) return "Joueur inconnu.";
     if (state.submitted[seat]) return "Tes réponses sont déjà validées.";
-    state.answers[seat] = readRow(answers, catCount(state));
+    state.answers[seat] = readRow(answers, catCount(state)).map((word) => playedText(word, state.letter));
     return "";
   }
 
@@ -315,7 +332,7 @@ const Bac = (function () {
   }
 
   function sameWord(state, seat, cat, key) {
-    const text = clip((state.answers[seat] || [])[cat]);
+    const text = playedText((state.answers[seat] || [])[cat], state.letter);
     return Boolean(text && startsWithLetter(text, state.letter) && wordKey(text) === key);
   }
 
@@ -346,7 +363,7 @@ const Bac = (function () {
     for (let cat = 0; cat < size; cat += 1) {
       const accepted = [];
       for (let seat = 0; seat < count; seat += 1) {
-        const text = clip(state.answers[seat][cat]);
+        const text = playedText(state.answers[seat][cat], state.letter);
         if (!text) {
           accepted[seat] = false;
           marks[seat][cat] = { text: "", points: 0, accepted: false, key: "", reason: "empty" };
@@ -439,7 +456,7 @@ const Bac = (function () {
 
   return {
     CATALOG, CATEGORIES, LETTERS, LETTER_MEMORY, STOP_MS, MIN_CATS, MAX_CATS,
-    fold, stem, wordKey, startsWithLetter, voteKey, clip, readRow, filled, readyToStop,
+    fold, stem, wordKey, startsWithLetter, playedText, shownAnswer, voteKey, clip, readRow, filled, readyToStop,
     normalizeCategories, catCount, cleanLetters, letterPool, pickLetter, loadRecent, rememberLetter, createGame,
     draft, submit, stop, tick, vote, nextRound, tally, halt, letterVote
   };
@@ -481,7 +498,7 @@ if (typeof document !== "undefined") {
       ["Joueurs", String(players), "De 2 à 5 joueurs. En ligne, chacun écrit sur son téléphone."],
       ["Catégories", String((local && local.categories) ? local.categories.length : (remote && remote.config && remote.config.categories ? remote.config.categories.length : picked.length)), "On les choisit à la création, de 3 à 12. Une catégorie ajoutée est proposée sur tous les téléphones."],
       ["Manche", "À la suite", "Une lettre, une manche. À la fin, Nouvelle manche relance avec les mêmes joueurs. Le score général reste sur ce téléphone."],
-      ["Points", "0 · 5 · 10 · 15", "Vide, mauvaise lettre ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
+      ["Points", "0 · 5 · 10 · 15", "Vide, lettre seule, mauvaise lettre ou refusé : 0. Mot partagé : 5. Mot unique : 10. Seul à avoir répondu : 15."],
       ["Votes", "Un vote par mot", "Même mot, un seul vote. On ignore les abstentions. Plus de X que de V : le mot tombe. À égalité, il passe."],
       ["Table", online ? "En ligne · " + remote.code : "Sur ce téléphone", "Sur ce téléphone, on se passe l'écran. En ligne, STOP laisse une minute aux autres."]
     ];
@@ -712,10 +729,10 @@ if (typeof document !== "undefined") {
     return [
       ["Catégories", "On les choisit à la création, de 3 à 12. Décoche ce que tu ne veux pas, ou ajoute une catégorie. Elle reste proposée sur tous les téléphones."],
       ["Lettre", "Un joueur est tiré au sort. Les lettres défilent, il appuie sur Stop. Les autres votent Oui ou Non. Si Non l'emporte, un autre joueur retire. Les lettres déjà tirées, et les dernières de ce téléphone, reviennent plus tard. À la fin, Nouvelle manche relance une lettre avec les mêmes joueurs."],
-      ["Écriture", "Tout le monde cherche en même temps. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
+      ["Écriture", "Tout le monde cherche en même temps. La lettre est déjà dans chaque case : seule, elle compte comme vide. Valider mes réponses envoie la feuille, même incomplète. STOP, si tout commence par la lettre, laisse une minute aux autres."],
       ["Mots", "Chaque mot commence par la lettre, articles mis à part. On ignore accents, majuscules et pluriel. Chat vaut chats, pas chaton ni chatte. L'orthographe doit être juste : sinon on refuse."],
       ["Votes", "Un vote par mot distinct. V accepte, X refuse, Abs s'abstient. L'abstention ne compte pas. Plus de refus que de validations : le mot tombe. À égalité, il passe. Une mauvaise lettre est refusée sans vote."],
-      ["Points", "Vide, mauvaise lettre ou refusé : 0. Deux joueurs ou plus avec le même mot : 5. Mot que personne d'autre n'a : 10. Seul à avoir une réponse valide dans la colonne : 15."]
+      ["Points", "Vide (y compris la lettre seule), mauvaise lettre ou refusé : 0. Deux joueurs ou plus avec le même mot : 5. Mot que personne d'autre n'a : 10. Seul à avoir une réponse valide dans la colonne : 15."]
     ];
   }
 
@@ -985,7 +1002,7 @@ if (typeof document !== "undefined") {
       input.spellcheck = true;
       input.dataset.cat = String(cat);
       input.setAttribute("aria-label", category.detail ? category.label + ", " + category.detail : category.label);
-      input.value = row[cat] || "";
+      input.value = Bac.shownAnswer(row[cat], model.letter);
       input.disabled = locked;
       markLetterInput(input, model.letter);
       label.append(categoryHead(category), input);
@@ -997,7 +1014,7 @@ if (typeof document !== "undefined") {
     const groups = [];
     const indexByKey = {};
     model.names.forEach((name, seat) => {
-      const text = Bac.clip((model.answers[seat] || [])[cat]);
+      const text = Bac.playedText((model.answers[seat] || [])[cat], model.letter);
       if (!text) {
         if (indexByKey[""] != null) {
           groups[indexByKey[""]].seats.push(seat);
@@ -1371,6 +1388,19 @@ if (typeof document !== "undefined") {
     net.act(action, { answers: row }).catch((error) => { showStatus(error.message); });
   }
 
+  sheet.addEventListener("focusin", (event) => {
+    const input = event.target.closest("input[data-cat]");
+    if (!input || input.disabled) return;
+    const model = local || (remote ? viewFromRemote(remote) : null);
+    if (!model || model.phase !== "write") return;
+    if (Bac.playedText(input.value, model.letter) !== "") return;
+    const end = input.value.length;
+    window.setTimeout(() => {
+      if (document.activeElement !== input) return;
+      try { input.setSelectionRange(end, end); } catch (error) { /* le curseur reste où il est */ }
+    }, 0);
+  });
+
   sheet.addEventListener("input", (event) => {
     const input = event.target.closest("input[data-cat]");
     if (!input) return;
@@ -1378,7 +1408,12 @@ if (typeof document !== "undefined") {
     if (!model || model.phase !== "write") return;
     const row = liveAnswers(model);
     row[Number(input.dataset.cat)] = input.value;
-    draft = { round: model.round, letter: model.letter, seat: currentSeat(model), row: Bac.readRow(row, Bac.catCount(model)) };
+    draft = {
+      round: model.round,
+      letter: model.letter,
+      seat: currentSeat(model),
+      row: Bac.readRow(row, Bac.catCount(model)).map((word) => Bac.playedText(word, model.letter))
+    };
     markLetterInput(input, model.letter);
     if (local) local.answers[currentSeat(local)] = draft.row.slice();
     else queueDraft();

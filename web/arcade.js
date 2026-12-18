@@ -780,7 +780,7 @@ const Arcade = (() => {
 
   // Catalogue du hub. Les tables temporaires ne sont pas un jeu.
   const GAMES = [
-    { id: "yams", title: "Yams", href: "yams.html", text: "La feuille de score, en local ou en ligne." },
+    { id: "yams", title: "Yams", href: "yams.html", text: "La feuille de score, en local, contre l'ordinateur ou en ligne." },
     { id: "morpion", title: "Morpion", href: "morpion.html", text: "Trois cases alignées. À deux, ou contre l'ordinateur." },
     { id: "mastermind", title: "Mastermind", href: "mastermind.html", text: "Devine le code de quatre couleurs." },
     { id: "mines", title: "Démineur", href: "mines.html", text: "Un carré, des mines cachées. Seul, à plusieurs, avec l'ordinateur si tu veux." },
